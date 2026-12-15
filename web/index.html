@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
 :root{--bg:#101418;--panel:rgba(16,20,24,.9);--ink:#f2f4f6;--dim:#9aa6b2;--line:rgba(255,255,255,.14);
---vfr:#1fbf4a;--mvfr:#2f6dff;--ifr:#ff2a2a;--lifr:#e81ee8;--na:#8a8f96}
+--vfr:#1fbf4a;--mvfr:#2f6dff;--ifr:#ff2a2a;--lifr:#e81ee8;--accent:#4fa8ff;--na:#8a8f96}
 *{box-sizing:border-box}
 :root{color-scheme:dark;scrollbar-color:#4a535c transparent}
 *{scrollbar-width:thin}
@@ -93,21 +93,21 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings input[type=checkbox],#settings input[type=radio]{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:22px;height:22px;background:#0d1114;border:2px solid #4a535c;border-radius:6px;cursor:pointer;display:inline-grid;place-content:center;transition:background .12s,border-color .12s}
 #settings input[type=radio]{border-radius:50%}
 #settings input:hover{border-color:#8a95a1}
-#settings input[type=checkbox]:checked{background:var(--vfr);border-color:var(--vfr)}
+#settings input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
 #settings input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
-#settings input[type=radio]:checked{border-color:var(--vfr)}
-#settings input[type=radio]:checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--vfr)}
+#settings input[type=radio]:checked{border-color:var(--accent)}
+#settings input[type=radio]:checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
 #settings input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
 #settings .seg{display:flex;gap:18px}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
-button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#06121f}
 button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
 #bRef.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #bSet.badge{position:relative}
-#bSet.badge::after{position:absolute;top:5px;right:5px;margin:0;content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
+#bSet.badge::after{position:absolute;top:5px;right:5px;margin:0;background:var(--accent)!important;content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
 body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -177,6 +177,7 @@ if(!STATES[state])state="MD";
 let showLabels=store.get("labels","0")==="1";
 let wholeChart=store.get("wholeChart","0")==="1";
 let showSec=store.get("sectional","1")==="1";
+if(wholeChart&&!showSec)wholeChart=false;
 
 // Type-to-search state picker: matches the name or the 2-letter code.
 const inp=$("state"),list=$("slist"),combo=$("combo");
@@ -206,9 +207,11 @@ function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expan
 function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
 // Size the box to its text so long names like "District of Columbia" fit.
 const meas=document.createElement("canvas").getContext("2d");
-function fit(){meas.font=getComputedStyle(inp).font;inp.style.width=Math.ceil(Math.max(meas.measureText(inp.value||"Search").width,meas.measureText("Maryland").width)+36)+"px"}
+function fit(){meas.font=getComputedStyle(inp).font;inp.style.width=Math.ceil(Math.max(meas.measureText(inp.value||"Search").width,meas.measureText("Maryland").width)+44)+"px"}
 inp.addEventListener("input",fit);
-if(document.fonts)document.fonts.ready.then(fit);
+// Re-measure once web fonts arrive (they can load after first paint).
+if(document.fonts){document.fonts.ready.then(fit);document.fonts.addEventListener("loadingdone",fit)}
+addEventListener("load",fit);setTimeout(fit,1500);
 inp.value=STATES[state];fit();
 inp.addEventListener("focus",()=>{inp.select();openList("")});
 inp.addEventListener("input",()=>{act=0;openList(inp.value);act=0;drawList()});
@@ -233,7 +236,9 @@ const SharpTiles=L.GridLayer.extend({
   createTile(c,done){
     const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
     const S=Math.round(256*dpr);
-    const sz=Math.max(8,Math.min(12,c.z+Math.ceil(Math.log2(dpr))));
+    // Always build from at least one zoom level sharper than shown: the tile
+    // server's own lower-zoom tiles are coarsely shrunk and look grainy.
+    const sz=Math.max(8,Math.min(12,c.z+1+Math.ceil(Math.log2(dpr))));
     const n=2**(sz-c.z);
     const tile=document.createElement("canvas");tile.width=tile.height=S;
     const big=document.createElement("canvas");big.width=big.height=256*n;
@@ -260,7 +265,6 @@ const SharpTiles=L.GridLayer.extend({
   }
 });
 const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,maxZoom:14,attribution:"Sectional charts: FAA"});
-if(showSec)sec.addTo(map);
 
 const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
 let geo=null,maskLayer=null,outline=null;
@@ -412,11 +416,14 @@ setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 
 function setState(k){state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
-$("mSec").onchange=()=>{showSec=$("mSec").checked;store.set("sectional",showSec?"1":"0");showSec?sec.addTo(map):map.removeLayer(sec)};
+function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
+function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
+// The whole sectional needs the chart on: the two options keep each other consistent.
+$("mSec").onchange=()=>{setSec($("mSec").checked);if(!showSec&&wholeChart)setWhole(false)};
 // Settings > Map settings
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
-$("mWhole").onchange=()=>{wholeChart=$("mWhole").checked;store.set("wholeChart",wholeChart?"1":"0");drawState(false)};
+$("mWhole").onchange=()=>{if($("mWhole").checked&&!showSec)setSec(true);setWhole($("mWhole").checked)};
 $("bRef").onclick=async()=>{$("bRef").classList.add("spin");await load(false);$("bRef").classList.remove("spin")};
 map.on("zoomend",render);
 const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
@@ -470,7 +477,8 @@ uIns.onclick=async()=>{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 
-(async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);load(true)})();
+(async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
+  load(true)})();
 }
 </script>
 </body>
