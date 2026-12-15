@@ -202,7 +202,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
   <p>Try features that are still being worked on.</p>
   <div id="betaOpts">
-  <p><b>Map view</b> is added to the top of the state list. It shows every airport in the area on screen.</p>
+  <label><input type="checkbox" id="mArea"> Map view</label>
+  <p>Shows every airport in the area on screen instead of one state. Picking a state turns it off.</p>
   <label><input type="checkbox" id="mPlanes"> Show live aircraft (ADS-B)</label>
   <label><input type="checkbox" id="mPlaneLbl"> Show aircraft labels</label>
   <p>Aircraft from adsb.fi (adsb.lol as backup), updated about every 8 seconds. Tap a plane for its departure and arrival airports (from adsbdb.com, mostly airline flights). Free for personal use.</p>
@@ -271,7 +272,7 @@ if(wholeChart&&!showSec)wholeChart=false;
 const inp=$("state"),list=$("slist"),combo=$("combo");
 const BASE=Object.entries(STATES).filter(([k])=>k!==AREA).sort((a,b)=>a[1].localeCompare(b[1]));
 let beta=store.get("beta","0")==="1";
-let ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;
+const ALL=BASE; // Map view is a switch in Settings, not in this list
 if(state===AREA&&!beta)state=STATES[store.get("lastState","")]&&store.get("lastState")!==AREA?store.get("lastState"):"MD";
 if(state!==AREA)store.set("lastState",state);
 let hits=[],act=0,centerNext=false;
@@ -576,7 +577,7 @@ function areaWhole(entering){
   if(entering){if(store.get("wholeBeforeArea",null)===null)store.set("wholeBeforeArea",wholeChart?"1":"0");if(!showSec)setSec(true);if(!wholeChart)setWhole(true)}
   else{const b=store.get("wholeBeforeArea",null);if(b!==null){store.del("wholeBeforeArea");setWhole(b==="1")}}
 }
-function setState(k){const was=state;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+function setState(k){const was=state;$("mArea").checked=k===AREA;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
@@ -638,9 +639,11 @@ const wx=(()=>{
 })();
 
 // Settings > Map settings
+$("mArea").checked=state===AREA;
+$("mArea").onchange=()=>{if($("mArea").checked)setState(AREA);else{const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD")}refreshOffline()};
 $("mBeta").checked=beta;
 $("betaOpts").hidden=!beta;
-$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;$("betaOpts").hidden=!beta;planes.update();wx.update();
+$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");$("betaOpts").hidden=!beta;planes.update();wx.update();
   if(!beta&&state===AREA){const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD");refreshOffline()}};
 
 // ---- Live aircraft (beta) ----
