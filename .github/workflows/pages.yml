@@ -7,7 +7,7 @@ on:
     - cron: "*/10 * * * *"
   push:
     branches: [main]
-    paths: ["web/**", "scripts/web-data.mjs", ".github/workflows/pages.yml", "VERSION"]
+    paths: ["web/**", "scripts/**", ".github/workflows/pages.yml", "VERSION", "relay.txt"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +32,9 @@ jobs:
           mkdir -p site
           cp -r web/. site/
           V=$(tr -d ' \r\n' < VERSION)
-          echo "window.VFR_WEB={version:\"$V\"};" > site/config.js
+          # Optional relay for live aircraft (the free feeds block web pages): its URL in relay.txt.
+          RELAY=$( [ -f relay.txt ] && tr -d ' \r\n' < relay.txt || true )
+          echo "window.VFR_WEB={version:\"$V\",adsbRelay:\"$RELAY\"};" > site/config.js
           node scripts/web-data.mjs site/data/metar.json
       - uses: actions/upload-pages-artifact@v3
         with:

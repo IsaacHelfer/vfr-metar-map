@@ -1,7 +1,7 @@
 package main
 
-// Live aircraft (beta): positions from airplanes.live, with adsb.fi as a
-// backup. Both are free for personal, non-commercial use, need no key and
+// Live aircraft (beta): positions from adsb.fi, with adsb.lol and
+// airplanes.live as backups. Both are free for personal, non-commercial use, need no key and
 // allow 1 request per second, so answers are cached for a few seconds and
 // requests are spaced out.
 
@@ -58,8 +58,10 @@ func adsbHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	urls := []string{
-		fmt.Sprintf("https://api.airplanes.live/v2/point/%.4f/%.4f/%.0f", lat, lon, dist),
+		// airplanes.live now asks for an API key, so the two keyless feeds go first.
 		fmt.Sprintf("https://opendata.adsb.fi/api/v2/lat/%.4f/lon/%.4f/dist/%.0f", lat, lon, dist),
+		fmt.Sprintf("https://api.adsb.lol/v2/lat/%.4f/lon/%.4f/dist/%.0f", lat, lon, dist),
+		fmt.Sprintf("https://api.airplanes.live/v2/point/%.4f/%.4f/%.0f", lat, lon, dist),
 	}
 	var lastErr error
 	for _, u := range urls {
