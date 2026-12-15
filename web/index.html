@@ -73,7 +73,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 @keyframes flash{0%,88%,100%{opacity:0}90%,94%{opacity:1}92%{opacity:.2}}
 .cnt i.led{width:20px;height:20px;--s:20px;cursor:default;border:0}
 .cnt i.led.off{border:2px solid var(--c)}
-.lbl{background:transparent;border:0;box-shadow:none;color:#fff;font:700 12px "Inter Tight",sans-serif;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;padding:0}
+.lbl{background:transparent;border:0;box-shadow:none;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
 .lbl::before{display:none}
 .leaflet-container{font-family:"Inter Tight",sans-serif}
 .leaflet-control-attribution{background:rgba(0,0,0,.55)!important;color:#bbb!important;font-size:10px}
@@ -88,7 +88,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:#fff}
 #settings section{min-height:150px}#settings section[hidden]{display:none}
 #settings p{margin:6px 0;color:var(--dim)}
-#settings .ver{font:600 22px "JetBrains Mono",monospace;color:var(--ink)}
+#settings .ver{font-weight:600;color:var(--ink)}
 #settings label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
 #settings input[type=checkbox],#settings input[type=radio]{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:22px;height:22px;background:#0d1114;border:2px solid #4a535c;border-radius:6px;cursor:pointer;display:inline-grid;place-content:center;transition:background .12s,border-color .12s}
 #settings input[type=radio]{border-radius:50%}
@@ -102,8 +102,12 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
 #settings .seg{display:flex;gap:18px}
-#uProg .bar2{height:10px;border-radius:5px;background:#0d1114;border:1px solid var(--line);overflow:hidden;margin-top:12px}
-#uBar{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.olist{list-style:none;margin:10px 0 0;padding:0}
+.olist li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.olist li span{flex:1}
+.olist button{min-height:34px;padding:4px 10px}
+#oProg .bar2,#uProg .bar2{height:10px;border-radius:5px;background:#0d1114;border:1px solid var(--line);overflow:hidden;margin-top:12px}
+#oBar,#uBar{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--accent);border-color:var(--accent);color:#06121f}
 button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
@@ -142,6 +146,11 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
+  <h3>Offline charts</h3>
+  <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
+  <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
+  <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
+  <ul id="oList" class="olist"></ul>
   </section>
   <section data-t="display" role="tabpanel">
   <div class="seg" role="radiogroup" aria-label="Display mode">
@@ -244,7 +253,7 @@ const map=L.map("map",{zoomControl:false,fadeAnimation:false,attributionControl:
 // from sharper source tiles (more of them when zoomed out or on a high-DPI
 // screen) and shrunk in halving steps, which keeps chart detail crisp instead
 // of letting the browser squash a big tile in one blurry step.
-const SEC_URL="https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/";
+const SEC_URL="/tiles/"; // served by the app from its disk cache, fetched from the FAA when missing
 const SharpTiles=L.GridLayer.extend({
   createTile(c,done){
     const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
@@ -268,7 +277,7 @@ const SharpTiles=L.GridLayer.extend({
     return tile;
   }
 });
-const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,maxZoom:14,attribution:"Sectional charts: FAA"});
+const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,keepBuffer:6,updateWhenZooming:false,maxZoom:14,attribution:"Sectional charts: FAA"});
 
 const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
 let geo=null,maskLayer=null,outline=null;
@@ -424,6 +433,34 @@ function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1"
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
 // The whole sectional needs the chart on: the two options keep each other consistent.
 $("mSec").onchange=()=>{setSec($("mSec").checked);if(!showSec&&wholeChart)setWhole(false)};
+// Settings > Map > Offline charts
+const MB=n=>n>=1073741824?(n/1073741824).toFixed(1)+" GB":Math.round(n/1048576)+" MB";
+function stateBBox(){const b=outline&&outline.getBounds().pad(0.05);return b&&{S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
+let oPolling=false;
+async function refreshOffline(){
+  const b=stateBBox();const q=b?`?s=${b.S}&w=${b.W}&n=${b.N}&e=${b.E}`:"";
+  let d;try{d=await (await fetch("/api/offline"+q)).json()}catch(e){return}
+  const saved=d.states||{},mine=saved[state];
+  const old=mine&&Date.now()-Date.parse(mine.date)>56*864e5;
+  $("oDl").textContent=mine?(old?`Update ${STATES[state]}`:`Download ${STATES[state]} again`):`Download ${STATES[state]}`+(d.estimate?` (about ${MB(d.estimate.bytes)})`:"");
+  $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}">Delete</button></li>`).join("");
+  const j=d.job,running=j&&!j.error&&j.done<j.total;
+  $("oDl").disabled=!!running;$("oCancel").hidden=!running;
+  if(j&&(running||oPolling)){
+    $("oProg").hidden=false;
+    const pct=j.total?Math.floor(j.done/j.total*100):0;
+    $("oBar").style.width=pct+"%";
+    $("oTxt").textContent=j.error?`${STATES[j.state]}: ${j.error}`:running?`${STATES[j.state]}: ${pct}% · ${j.done.toLocaleString()} of ${j.total.toLocaleString()} pieces · ${MB(j.bytes)}`:`${STATES[j.state]} saved (${MB(j.bytes)}).`;
+  }
+  if(running){oPolling=true;setTimeout(refreshOffline,500)}else oPolling=false;
+}
+$("oDl").onclick=async()=>{const b=stateBBox();if(!b)return;
+  const r=await fetch("/api/offline",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({state,bbox:b})});
+  if(!r.ok){$("oProg").hidden=false;$("oTxt").textContent=await r.text();return}
+  oPolling=true;refreshOffline()};
+$("oCancel").onclick=()=>fetch("/api/offline?state=cancel",{method:"DELETE"});
+$("oList").onclick=async e=>{const k=e.target.dataset&&e.target.dataset.del;if(!k)return;e.target.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
+
 // Settings > Map settings
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
@@ -438,7 +475,7 @@ addEventListener("keydown",e=>{if(e.key==="Home"||e.key==="Escape"){refit();$("d
 const uMsg=$("uMsg"),uIns=$("uInstall"),uNotes=$("uNotes"),uAuto=$("uAuto");
 uAuto.checked=store.get("autoUpdate","1")==="1";
 uAuto.onchange=()=>store.set("autoUpdate",uAuto.checked?"1":"0");
-const openSet=()=>$("settings").classList.add("show"),closeSet=()=>$("settings").classList.remove("show");
+const openSet=()=>{$("settings").classList.add("show");refreshOffline()},closeSet=()=>$("settings").classList.remove("show");
 $("bSet").onclick=openSet;
 // Settings tabs (last one used is remembered)
 const tabs=[...document.querySelectorAll("#settings .tabs button")],panes=[...document.querySelectorAll("#settings section")];
