@@ -1,0 +1,10 @@
+name: CORS check
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/6/18/24.png" "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/9/146/195.png" "https://api.rainviewer.com/public/weather-maps.json"; do
+            echo "== $u"; curl -s -o /tmp/o -D - -H "Origin: https://isaachelfer.github.io" "$u" | grep -i "^HTTP\|access-control\|content-type\|cache-control"; ls -la /tmp/o; done
+          curl -s https://api.rainviewer.com/public/weather-maps.json | head -c 600
