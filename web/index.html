@@ -33,6 +33,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
 .hzkey{display:flex;flex-wrap:wrap;gap:4px 12px}.hzkey span{display:inline-flex;align-items:center;gap:5px}.hzkey span::before{content:"";width:14px;height:3px;border-radius:2px;background:var(--c)}
 .hzpop .leaflet-popup-content-wrapper,.hzpop .leaflet-popup-tip{background:#161b21;color:#e8ecf0;border:1px solid #2b333c}
 .hzpop .leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.35}.hzpop b{font-size:14px}.hzpop pre{white-space:pre-wrap;font:11px/1.3 "JetBrains Mono",monospace;color:#aab4be;margin:6px 0 0;max-height:160px;overflow:auto}
+.aspopts{display:flex;flex-wrap:wrap;gap:0 14px;margin-left:30px}.aspopts label{margin:4px 0}
 .darkmap{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.8)}
 .bar{position:absolute;z-index:1000;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
 .bar>.title{justify-self:start}.bar>.counts{justify-self:center}
@@ -196,6 +197,9 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
   <label><input type="checkbox" id="mLoc"> Show my location</label>
+  <label><input type="checkbox" id="mAsp"> Highlight airspace</label>
+  <div id="aspOpts" class="aspopts"><label><input type="checkbox" data-asp="B"> Class B</label><label><input type="checkbox" data-asp="C"> Class C</label><label><input type="checkbox" data-asp="D"> Class D</label><label><input type="checkbox" data-asp="E"> Class E</label><label><input type="checkbox" data-asp="S"> Special use</label></div>
+  <p id="aspMsg" class="ouse" hidden></p>
   <p id="locMsg" class="ouse" hidden></p>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
   <div id="offSec"><h3>Offline charts</h3>
@@ -597,7 +601,7 @@ function areaWhole(entering){
   if(entering){if(store.get("wholeBeforeArea",null)===null)store.set("wholeBeforeArea",wholeChart?"1":"0");if(!showSec)setSec(true);if(!wholeChart)setWhole(true)}
   else{const b=store.get("wholeBeforeArea",null);if(b!==null){store.del("wholeBeforeArea");setWhole(b==="1")}}
 }
-function setState(k){const was=state;clearTimeout(areaT);$("mArea").checked=k===AREA;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+function setState(k){const was=state;clearTimeout(areaT);$("mArea").checked=k===AREA;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true);if(window.airspRef)airspRef.update()}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
@@ -703,6 +707,79 @@ const hz=(()=>{
   return {update:refresh};
 })();
 
+// ---- Airspace highlight: FAA airspace outlines drawn boldly over the chart ----
+// From the FAA's public ArcGIS layers (they allow web pages). Loaded for the
+// state (or the area on screen in Map view) and clipped like the chart.
+const airsp=(()=>{
+  const pane=map.createPane("airspace");pane.style.zIndex=330;pane.style.pointerEvents="none";
+  const layer=L.layerGroup().addTo(map);
+  const SRC="https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/";
+  const BLUE="#1660c8",MAG="#b8308c"; // the sectional's airspace blue and magenta
+  let on=store.get("airspace","0")==="1",cls;
+  try{cls=JSON.parse(store.get("airspaceCls","null"))}catch(e){}
+  if(!cls||typeof cls!=="object")cls={B:1,C:1,D:1,E:1,S:1};
+  let box=null,data={cls:[],sua:[]},seq=0,mt=null;
+  const say=(t,err)=>{$("aspMsg").hidden=!t;$("aspMsg").textContent=t||"";$("aspMsg").classList.toggle("err",!!err)};
+  function style(p,sua){
+    // Special use, as on the chart: prohibited, restricted, warning and alert
+    // areas have a blue hatched border, MOAs a magenta one.
+    if(sua){const t=p.TYPE_CODE;if(t==="P"||t==="R"||t==="W"||t==="A")return {k:"S",c:BLUE,w:1.8,hatch:1};if(t==="MOA")return {k:"S",c:MAG,w:1.8,hatch:1};return null}
+    const lt=p.LOCAL_TYPE;
+    if(lt==="CLASS_B")return {k:"B",c:BLUE,w:2.6};
+    if(lt==="CLASS_C")return {k:"C",c:MAG,w:2.6};
+    if(lt==="CLASS_D")return {k:"D",c:BLUE,w:2.2,dash:"9 6"};
+    if(lt==="CLASS_E2"||lt==="CLASS_E3"||lt==="CLASS_E4")return {k:"E",c:MAG,w:2,dash:"9 6"};
+    if(lt==="CLASS_E5")return {k:"E",c:MAG,w:7,op:.22,noHalo:1}; // 700 ft floor: soft magenta edge like the chart
+    return null;
+  }
+  function draw(){
+    layer.clearLayers();if(!(on))return;
+    for(const [list,sua] of [[data.cls,0],[data.sua,1]])for(const f of list){
+      const st=style(f.properties||{},sua);if(!st||!cls[st.k])continue;
+      const gj={type:"Feature",geometry:f.geometry};
+      if(!st.noHalo)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w+6,opacity:.28,fill:false}}).addTo(layer); // glow
+      if(st.hatch)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:8,opacity:.85,dashArray:"1.5 4",lineCap:"butt",fill:false}}).addTo(layer); // hatch marks
+      L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w,opacity:st.op||1,dashArray:st.dash||null,fill:false}}).addTo(layer);
+    }
+  }
+  async function query(svc,b,fields){
+    const out=[];
+    for(let off=0;off<10000;off+=2000){
+      const q=new URLSearchParams({where:"1=1",geometry:`${b.W},${b.S},${b.E},${b.N}`,geometryType:"esriGeometryEnvelope",inSR:"4326",spatialRel:"esriSpatialRelIntersects",outSR:"4326",f:"geojson",geometryPrecision:"4",maxAllowableOffset:"0.002",outFields:fields,resultOffset:String(off)});
+      const r=await fetch(SRC+svc+"/FeatureServer/0/query?"+q);if(!r.ok)throw new Error("HTTP "+r.status);
+      const j=await r.json();if(j.error)throw new Error(j.error.message||"query failed");
+      out.push(...(j.features||[]));
+      if(!(j.exceededTransferLimit||(j.properties&&j.properties.exceededTransferLimit)))break;
+    }
+    return out;
+  }
+  function want(){
+    if(state===AREA){const b=map.getBounds().pad(0.3);return {S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
+    return stateBBox();
+  }
+  const inside=(a,b)=>a&&b&&a.S>=b.S&&a.N<=b.N&&a.W>=b.W&&a.E<=b.E;
+  async function update(){
+    $("aspOpts").hidden=!on;
+    if(!on){layer.clearLayers();say("");return}
+    const b=want();if(!b){layer.clearLayers();return}
+    if(state===AREA&&(b.N-b.S>12||b.E-b.W>16)){layer.clearLayers();box=null;say("Zoom in to see airspace.");return}
+    if(inside(state===AREA?map.getBounds():b,box)){draw();return}
+    const my=++seq;say("Loading airspace…");
+    try{
+      const [c,s]=await Promise.all([query("Class_Airspace",b,"LOCAL_TYPE,NAME"),query("Special_Use_Airspace",b,"TYPE_CODE,NAME")]);
+      if(my!==seq)return;
+      data={cls:c,sua:s};box=b;draw();say("");
+    }catch(e){if(my===seq)say("Airspace couldn't load: "+e.message,true)}
+  }
+  map.on("moveend",()=>{if(on&&state===AREA){clearTimeout(mt);mt=setTimeout(update,700)}});
+  $("mAsp").checked=on;$("mAsp").onchange=()=>{on=$("mAsp").checked;store.set("airspace",on?"1":"0");update()};
+  for(const el of document.querySelectorAll("[data-asp]")){el.checked=!!cls[el.dataset.asp];
+    el.onchange=()=>{cls[el.dataset.asp]=el.checked?1:0;store.set("airspaceCls",JSON.stringify(cls));draw()}}
+  $("aspOpts").hidden=!on;
+  return {update};
+})();
+window.airspRef=airsp;
+
 // ---- Location: start on the user's state the first time, optional "you are here" pin ----
 // The position stays in the page; nothing is saved or sent anywhere, except the
 // one-time fallback below that looks up the state from the internet address.
@@ -715,12 +792,12 @@ async function detectState(){
   return null;
 }
 const me=(()=>{
-  const pane=map.createPane("me");pane.style.zIndex=650;pane.style.pointerEvents="none";
+  const pane=map.createPane("me");pane.style.zIndex=650;
   const PIN='<svg viewBox="0 0 24 34" width="24" height="34"><path d="M12 33C12 33 2 20.5 2 12a10 10 0 0 1 20 0c0 8.5-10 21-10 21z" fill="#e5252a" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>';
   const icon=L.divIcon({className:"",html:PIN,iconSize:[24,34],iconAnchor:[12,33]});
   let on=store.get("myLoc","0")==="1",mk=null,watch=null;
   const say=(t)=>{$("locMsg").hidden=!t;$("locMsg").textContent=t||"";$("locMsg").classList.toggle("err",!!t)};
-  function put(c){const ll=[c.latitude,c.longitude];if(mk)mk.setLatLng(ll);else mk=L.marker(ll,{icon,pane:"me",interactive:false,keyboard:false}).addTo(map)}
+  function put(c){const ll=[c.latitude,c.longitude];if(mk)mk.setLatLng(ll);else mk=L.marker(ll,{icon,pane:"me",keyboard:false,bubblingMouseEvents:false}).bindPopup("You are here",{className:"hzpop",offset:[0,-28],closeButton:false}).addTo(map)}
   function update(){
     if(on&&watch===null&&navigator.geolocation){
       watch=navigator.geolocation.watchPosition(p=>{say("");put(p.coords)},e=>say(e.code===1?"Location permission was denied. Allow it in your device settings to show your location.":"Couldn't find your location."),{maximumAge:60000,timeout:20000});
@@ -1049,7 +1126,7 @@ if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).the
 }
 
 (async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(state===AREA){try{const v=JSON.parse(store.get("areaView","null"));if(v)map.setView([v[0],v[1]],v[2])}catch(e){}}if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
-  load(true);
+  load(true);airsp.update();
   if(firstRun){store.set("locAsked","1");const was=state;const k=await detectState();
     if(k&&k!==state&&state===was&&store.get("state",null)===null)setState(k)}
 })();
