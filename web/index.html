@@ -45,8 +45,9 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-beha
   #settings{padding:60px 10px 10px}
   .pblk{font-size:11px;line-height:13px}
 }
-/* Too narrow for one row (iPad portrait): color key moves to its own row. */
-@media (max-width:1080px){
+/* Portrait tablets/phones only: color key moves to its own row. In landscape
+   the header always stays one row and is scaled down to fit (fitHeader). */
+@media (orientation:portrait) and (max-width:1080px){
   .bar>.title{grid-column:1;grid-row:1}.bar>.tools{grid-column:3;grid-row:1}
   .bar>.counts{grid-column:1/-1;grid-row:2;justify-self:center}
 }
@@ -73,6 +74,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .cnt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:clamp(16px,1.4vw,22px)}
 .cnt i{display:inline-block;flex:none}
 .cnt small{color:var(--dim);font-weight:500;font-size:13px;display:block;line-height:1}
+.cnt small,.cnt div{white-space:nowrap}.bar>.counts{width:max-content}
 .tools{display:flex;gap:8px;align-items:center}
 button{font:600 14px "Inter Tight",sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px}
 button:hover{background:rgba(255,255,255,.16)}
@@ -289,7 +291,8 @@ function drawList(){
 }
 function openList(q){hits=matches(q);centerNext=!q;
   const cr=combo.closest(".card").getBoundingClientRect(),br=combo.getBoundingClientRect();
-  list.style.top=(cr.bottom-br.top+8)+"px";list.style.left=(cr.left-br.left)+"px";list.style.width=cr.width+"px";act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
+  const z=parseFloat(document.querySelector(".bar").style.zoom)||1; // header may be scaled to fit
+  list.style.top=(cr.bottom-br.top+8)/z+"px";list.style.left=(cr.left-br.left)/z+"px";list.style.width=cr.width/z+"px";act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
 function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state];fit()}
 function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
 // Size the box to its text so long names like "District of Columbia" fit.
@@ -471,6 +474,7 @@ function render(){
   $("sub").textContent=`${stations.length} reporting airports`+(state===AREA?" in view":"");
   if(selected){const m=stations.find(s=>s.icaoId===selected);if(m)showDetail(m)}
   if(typeof placeLabels==="function")placeLabels();
+  if(typeof fitHeader==="function")fitHeader();
 }
 
 function fmtWind(m){
@@ -555,6 +559,7 @@ function tick(){
   $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" local";
   // Re-render every minute so reports age into "stale" without a refetch.
   if(d.getSeconds()===0&&stations.length)render();
+  else if(d.getSeconds()===0&&typeof fitHeader==="function")fitHeader();
 }
 setInterval(tick,1000);tick();
 if(!WEB)setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
@@ -819,7 +824,21 @@ function placeLabels(){
 }
 map.on("zoomstart",()=>labelPane.style.display="none");
 map.on("zoomend",()=>{placeLabels();labelPane.style.display=""});
-const refit=()=>{map.invalidateSize({pan:false});if(state===AREA)return;if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
+const refit=()=>{fitHeader();map.invalidateSize({pan:false});if(state===AREA)return;if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
+// Keep the header on one row like the desktop: if the three panels don't fit
+// side by side, scale the whole bar down just enough (not in portrait, where
+// the color key gets its own row instead).
+var stackedHdr=matchMedia("(orientation:portrait) and (max-width:1080px)");
+function fitHeader(){
+  const bar=document.querySelector(".bar");if(!bar)return;
+  bar.style.zoom="";
+  if(stackedHdr.matches)return;
+  const cs=getComputedStyle(bar),gap=parseFloat(cs.columnGap)||12;
+  const need=[...bar.children].reduce((w,e)=>w+e.getBoundingClientRect().width,0)+gap*(bar.children.length-1)+gap*2;
+  const avail=bar.getBoundingClientRect().width;
+  if(need>avail)bar.style.zoom=String(Math.max(0.6,avail/need));
+}
+addEventListener("resize",fitHeader);if(document.fonts)document.fonts.ready.then(fitHeader);setTimeout(fitHeader,1500);
 // Re-fit whenever the map area changes size (rotation, Safari toolbars
 // showing or hiding, window resizes). Leaflet must re-measure first.
 let refitT=null;const refitSoon=()=>{clearTimeout(refitT);refitT=setTimeout(refit,250)};

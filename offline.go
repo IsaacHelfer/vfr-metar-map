@@ -238,25 +238,33 @@ func offlineHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		offMu.Lock()
 		s, ok := offStates[st]
+		var others []bbox
 		if ok {
-			// Keep tiles that another saved state also covers.
-			keep := map[tileID]bool{}
-			for k, o := range offStates {
-				if k != st {
-					for _, t := range tilesFor(o.BBox) {
+			// Take it off the list right away; removing tens of thousands of
+			// small files can take a while on Windows, so that runs in the
+			// background. Tiles another saved state also covers are kept.
+			delete(offStates, st)
+			saveManifest()
+			for _, o := range offStates {
+				others = append(others, o.BBox)
+			}
+		}
+		offMu.Unlock()
+		if ok {
+			go func() {
+				keep := map[tileID]bool{}
+				for _, b := range others {
+					for _, t := range tilesFor(b) {
 						keep[t] = true
 					}
 				}
-			}
-			for _, t := range tilesFor(s.BBox) {
-				if !keep[t] {
-					os.Remove(tilePath(t.z, t.y, t.x))
+				for _, t := range tilesFor(s.BBox) {
+					if !keep[t] {
+						os.Remove(tilePath(t.z, t.y, t.x))
+					}
 				}
-			}
-			delete(offStates, st)
-			saveManifest()
+			}()
 		}
-		offMu.Unlock()
 		writeJSON(w, []byte(`{"ok":true}`))
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
