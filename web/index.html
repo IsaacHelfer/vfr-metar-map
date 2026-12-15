@@ -101,7 +101,10 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
-#settings .seg{display:flex;gap:18px}
+#settings label.sel{gap:12px}
+#settings select{font:500 16px "Inter Tight",sans-serif;color:var(--ink);background:#0d1114 linear-gradient(45deg,transparent 50%,var(--dim) 50%) no-repeat calc(100% - 16px) 55%/6px 6px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 55%,calc(100% - 11px) 55%;background-size:6px 6px;background-repeat:no-repeat;border:2px solid #4a535c;border-radius:8px;padding:8px 36px 8px 12px;min-height:44px;appearance:none;cursor:pointer}
+#settings select:hover{border-color:#8a95a1}#settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#settings option{background:#1a1f24;color:#fff}
 .olist{list-style:none;margin:10px 0 0;padding:0}
 .olist li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
 .olist li span{flex:1}
@@ -153,17 +156,14 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <ul id="oList" class="olist"></ul>
   </section>
   <section data-t="display" role="tabpanel">
-  <div class="seg" role="radiogroup" aria-label="Display mode">
-    <label><input type="radio" name="disp" value="fullscreen"> Full screen</label>
-    <label><input type="radio" name="disp" value="windowed"> Windowed</label>
-  </div>
+  <label class="sel" for="dMode">Mode: <select id="dMode"><option value="fullscreen">Full screen</option><option value="windowed">Windowed</option></select></label>
   <p id="dMsg">Used every time the app opens.</p>
   </section>
   <section data-t="updates" role="tabpanel">
   <p>Installed version: <span class="ver" id="uVer">…</span></p>
   <p id="uMsg">Not checked yet.</p>
   <pre id="uNotes" hidden></pre>
-  <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Also check when the app starts</label></div>
+  <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Check on app startup</label></div>
   <div class="row"><button id="uInstall" class="primary" hidden>Install update</button></div>
   <div id="uProg" hidden><div class="bar2"><i id="uBar"></i></div><p id="uProgTxt"></p></div>
   </section>
@@ -499,12 +499,13 @@ async function checkUpd(quiet){
 }
 $("uCheck").onclick=()=>checkUpd(false);
 // Settings > Display (saved by the app so it applies at launch)
-const radios=[...document.querySelectorAll('input[name=disp]')];
-fetch("/api/settings").then(r=>r.json()).then(s=>{for(const r of radios)r.checked=r.value===s.display}).catch(()=>{});
-for(const r of radios)r.onchange=async()=>{
+const dMode=$("dMode");
+fetch("/api/settings").then(r=>r.json()).then(x=>{dMode.value=x.display}).catch(()=>{});
+dMode.onchange=async()=>{
+  const v=dMode.value;
   $("dMsg").textContent="Saving… the window will reopen in this mode.";
-  try{await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display:r.value})});
-    if(window.appSetDisplay){await window.appSetDisplay(r.value);$("dMsg").textContent="Used every time the app opens."}}
+  try{await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display:v})});
+    if(window.appSetDisplay){await window.appSetDisplay(v);$("dMsg").textContent="Used every time the app opens."}}
   catch(e){$("dMsg").textContent="Couldn't save the setting."}
 };
 uIns.onclick=async()=>{
