@@ -894,6 +894,17 @@ if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
   // No Display/Updates tabs, offline downloads or exit button on the web: the
   // browser handles those. Map settings and beta options still apply.
   for(const el of document.querySelectorAll('[data-t="display"],[data-t="updates"],#offSec,#bQuit'))el.style.display="none";
+  // Home-screen web apps hold on to old copies, so check for a new version on
+  // load, when the app comes back to the front, and every 5 minutes, and
+  // reload onto it (a new ?v= address skips any cached page).
+  const webVerCheck=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{
+    const v=j&&j.version;if(!v||v===window.VFR_WEB.version)return;
+    if(sessionStorage.getItem("vfrReloadedFor")===v)return; // tried once already this session
+    sessionStorage.setItem("vfrReloadedFor",v);
+    const q=new URLSearchParams(location.search);q.set("v",v);location.replace(location.pathname+"?"+q);
+  }).catch(()=>{});
+  webVerCheck();setInterval(webVerCheck,300000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")webVerCheck()});
 }else{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});

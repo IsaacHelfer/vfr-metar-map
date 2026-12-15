@@ -35,6 +35,10 @@ jobs:
           # Optional relay for live aircraft (the free feeds block web pages): its URL in relay.txt.
           RELAY=$( [ -f relay.txt ] && tr -d ' \r\n' < relay.txt || true )
           echo "window.VFR_WEB={version:\"$V\",adsbRelay:\"$RELAY\"};" > site/config.js
+          # The page checks version.json to reload itself after an update, and
+          # loads config.js by version so a cached copy is never reused.
+          echo "{\"version\":\"$V\"}" > site/version.json
+          sed -i "s|src=\"config.js\"|src=\"config.js?v=$V\"|" site/index.html
           node scripts/web-data.mjs site/data/metar.json
       - uses: actions/upload-pages-artifact@v3
         with:
