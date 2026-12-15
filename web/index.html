@@ -696,8 +696,10 @@ const planes=(()=>{
     if(document.hidden){t=setTimeout(poll,8000);return}
     if(busy)return;busy=true;
     try{
-      const c=map.getCenter(),nm=Math.min(250,Math.ceil(c.distanceTo(map.getBounds().getNorthEast())/1852)+5);
-      const ac=await feed(c.lat.toFixed(4),c.lng.toFixed(4),nm);
+      // Rounded so repeat requests match the relay's cache (it serves the last
+      // good answer when the free feeds are busy).
+      const c=map.getCenter(),nm=Math.min(250,Math.ceil((c.distanceTo(map.getBounds().getNorthEast())/1852+5)/10)*10);
+      const ac=await feed(c.lat.toFixed(1),c.lng.toFixed(1),nm);
       const seen=new Set(),s=map.getZoom()>=9?22:map.getZoom()>=7?18:14;
       for(const a of ac){
         if(a.alt_baro==="ground")continue;
@@ -724,9 +726,13 @@ const planes=(()=>{
     }catch(e){
       // One failed refresh is normal with free feeds: keep the planes on screen
       // and only say something after several misses in a row.
-      fails++;if(fails>=3)msg("Aircraft couldn't load: "+e.message,true);
+      // The free feeds turn busy relay addresses away for a while, so retry
+      // quickly once, say "busy" calmly, and only show a red error after ~3 min.
+      fails++;
+      if(fails>=20)msg("Aircraft couldn't load: "+e.message,true);
+      else if(fails>=3)msg("Aircraft feed is busy, retrying…");
     }
-    busy=false;t=setTimeout(poll,8000);
+    busy=false;t=setTimeout(poll,fails===1?2500:8000);
   }
   // ---- Tap a plane: details plus departure/arrival airports ----
   async function routeOf(cs){

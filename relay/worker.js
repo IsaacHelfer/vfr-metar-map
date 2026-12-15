@@ -13,7 +13,7 @@ export default {
       "Access-Control-Allow-Methods": "GET, OPTIONS",
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
-      "X-Relay-Version": "3",
+      "X-Relay-Version": "4",
       "Access-Control-Expose-Headers": "X-Relay-Version",
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -25,23 +25,24 @@ export default {
       return new Response(JSON.stringify({ error: "bad lat/lon/dist" }), { status: 400, headers: cors });
     }
 
-    // Round so nearby requests share a cache entry. Fresh for 5 s; if both
-    // feeds fail (they rate-limit busy Cloudflare addresses), the last good
-    // answer is served for up to 2 minutes instead of an error.
-    const key = new Request(`https://relay.cache/${lat.toFixed(2)}/${lon.toFixed(2)}/${dist}`);
+    // Round so nearby requests share a cache entry. Fresh for 6 s; if the
+    // feeds turn us away (they rate-limit busy Cloudflare addresses), the last
+    // good answer is served for up to 10 minutes instead of an error.
+    const key = new Request(`https://relay.cache/${lat.toFixed(1)}/${lon.toFixed(1)}/${dist}`);
     const cache = caches.default;
     const hit = await cache.match(key);
     const age = hit ? (Date.now() - Number(hit.headers.get("x-at") || 0)) / 1000 : Infinity;
-    if (hit && age < 5) return new Response(hit.body, { headers: cors });
+    if (hit && age < 6) return new Response(hit.body, { headers: cors });
 
+    // Two keyless feeds; start with a different one each time to spread load.
     const feeds = [
       `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
       `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
-      `https://api.adsb.one/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${dist}`,
     ];
+    if (Math.random() < 0.5) feeds.reverse();
     const tried = [];
     const keep = ["hex", "flight", "r", "t", "alt_baro", "gs", "track", "lat", "lon", "category"];
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       for (const u of feeds) {
         try {
           const r = await fetch(u, { headers: { "User-Agent": "vfr-metar-map-relay" } });
@@ -51,13 +52,13 @@ export default {
             .filter((a) => a.lat != null && a.lon != null && !(a.seen_pos > 60))
             .map((a) => Object.fromEntries(keep.filter((k) => a[k] != null).map((k) => [k, a[k]])));
           const body = JSON.stringify({ ac });
-          ctx.waitUntil(cache.put(key, new Response(body, { headers: { "Cache-Control": "max-age=120", "x-at": String(Date.now()) } })));
+          ctx.waitUntil(cache.put(key, new Response(body, { headers: { "Cache-Control": "max-age=600", "x-at": String(Date.now()) } })));
           return new Response(body, { headers: cors });
         } catch (e) { tried.push(`${new URL(u).host} ${e.message}`); }
       }
-      await new Promise((r) => setTimeout(r, 700));
+      await new Promise((r) => setTimeout(r, 1100)); // the feeds allow about 1 request a second
     }
-    if (hit && age < 120) return new Response(hit.body, { headers: cors });
+    if (hit && age < 600) return new Response(hit.body, { headers: cors });
     return new Response(JSON.stringify({ error: "aircraft feeds unreachable", tried }), { status: 502, headers: cors });
   },
 };
