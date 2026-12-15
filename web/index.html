@@ -82,7 +82,8 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings input[type=radio]{width:20px;height:20px}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
-#bSet{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
+button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
+#bRef.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #bSet.badge{position:relative}
 #bSet.badge::after{position:absolute;top:5px;right:5px;margin:0;content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
 body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
@@ -101,8 +102,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div class="card counts" id="counts"></div>
   <div class="card tools">
     <button id="bSec" class="on" title="Sectional chart background">Sectional</button>
-    <button id="bRef" title="Refresh now">Refresh</button>
-    <button id="bSet" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="bRef" class="ico" title="Refresh now" aria-label="Refresh now"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button id="bSet" class="ico" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <div class="card clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
 </div>
@@ -383,7 +384,7 @@ $("bSec").onclick=()=>{showSec=!showSec;store.set("sectional",showSec?"1":"0");$
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
 $("mWhole").onchange=()=>{wholeChart=$("mWhole").checked;store.set("wholeChart",wholeChart?"1":"0");drawState(false)};
-$("bRef").onclick=()=>load(false);
+$("bRef").onclick=async()=>{$("bRef").classList.add("spin");await load(false);$("bRef").classList.remove("spin")};
 map.on("zoomend",render);
 const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
 addEventListener("resize",refit);
