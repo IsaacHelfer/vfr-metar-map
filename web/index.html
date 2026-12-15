@@ -364,7 +364,7 @@ async function load(fit){
 function updStatus(){
   const err=$("status").classList.contains("err");
   const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"never";
-  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated ${t}`;
+  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated: ${t}`;
 }
 
 function tick(){
