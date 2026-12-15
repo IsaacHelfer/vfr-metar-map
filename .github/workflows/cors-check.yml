@@ -8,8 +8,11 @@ jobs:
     steps:
       - run: |
           set +e
-          sleep 90; for u in "https://metar-relay.ikelberger30.workers.dev/?lat=39.2&lon=-76.7&dist=40"; do
-            echo "=== $u"
-            curl -sS -m 30 -D - -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"; echo "curl exit $?"
-            head -c 400 /tmp/b; echo
+          for i in 1 2 3 4 5; do
+            for p in "lat=39.2&lon=-76.7&dist=40" "lat=27.9&lon=-82.5&dist=60"; do
+              u="https://metar-relay.ikelberger30.workers.dev/?$p"
+              curl -sS -m 40 -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"
+              echo "=== $i $p $(grep -iE '^HTTP' /tmp/h | tr -d '\r') $(grep -i x-relay /tmp/h | tr -d '\r') $(head -c 300 /tmp/b)"
+            done
+            sleep 8
           done
