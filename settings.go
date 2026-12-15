@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -91,7 +92,9 @@ func launchBrowser() {
 	} else if full {
 		args = append(args, "--start-fullscreen")
 	} else {
-		args = append(args, "--start-maximized")
+		// A normal, resizable window. Explicit size and position so Edge
+		// doesn't reuse a full-screen placement saved in its profile.
+		args = append(args, "--window-size=1280,800", "--window-position=80,60")
 	}
 	cmd := exec.Command(browserPath, args...)
 	if cmd.Start() == nil {
@@ -105,6 +108,9 @@ func launchBrowser() {
 func relaunchBrowser() {
 	browserMu.Lock()
 	if browserCmd != nil && browserCmd.Process != nil {
+		// Close the whole Edge process tree of the app's private profile so
+		// the new launch starts fresh instead of handing off to the old one.
+		exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(browserCmd.Process.Pid)).Run()
 		browserCmd.Process.Kill()
 		browserCmd = nil
 	}

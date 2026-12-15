@@ -68,20 +68,23 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 .leaflet-control-attribution a{color:#ddd!important}
 #settings{position:absolute;z-index:1500;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:flex-end;padding:110px 16px 16px}
 #settings.show{display:flex}
-#settings .card{width:min(460px,100%);max-height:100%;overflow:auto;position:relative}
+#settings .card{width:min(520px,100%);max-height:100%;overflow:auto;position:relative}
 #settings h2{margin:0 0 12px;font-size:26px}
 #settings h3{margin:16px 0 6px;font-size:18px}
 #settings p{margin:6px 0;color:var(--dim)}
 #settings .ver{font:600 22px "JetBrains Mono",monospace;color:var(--ink)}
 #settings label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
 #settings input[type=checkbox]{width:20px;height:20px}
-#settings .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
 #settings .seg{display:flex;gap:18px}
 #settings input[type=radio]{width:20px;height:20px}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
-#bSet.badge::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
+#bSet{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
+#bSet.badge{position:relative}
+#bSet.badge::after{position:absolute;top:5px;right:5px;margin:0;content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
 body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -99,8 +102,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div class="card tools">
     <button id="bSec" class="on" title="Sectional chart background">Sectional</button>
     <button id="bRef" title="Refresh now">Refresh</button>
-    <button id="bFull" title="Full screen (F11)">Full screen</button>
-    <button id="bSet" title="Settings">Settings</button>
+    <button id="bSet" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <div class="card clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
 </div>
@@ -121,8 +123,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p>Installed version <span class="ver" id="uVer">…</span></p>
   <p id="uMsg">Not checked yet.</p>
   <pre id="uNotes" hidden></pre>
-  <div class="row"><button id="uCheck">Check for updates</button><button id="uInstall" class="primary" hidden>Install update</button></div>
-  <label><input type="checkbox" id="uAuto"> Check for updates when the app starts</label>
+  <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Also check when the app starts</label></div>
+  <div class="row"><button id="uInstall" class="primary" hidden>Install update</button></div>
 </div></div>
 <div id="detail" class="card"><button class="x" id="dx" aria-label="Close">Close</button><div id="dbody"></div></div>
 
@@ -167,7 +169,8 @@ function drawList(){
   else if(act<first)first=act;else if(act>=first+n)first=act-n+1;
   list.scrollTop=Math.max(0,first)*R;
 }
-function openList(q){hits=matches(q);centerNext=!q;act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
+function openList(q){hits=matches(q);centerNext=!q;
+  list.style.top=(combo.closest(".card").getBoundingClientRect().bottom-combo.getBoundingClientRect().top+8)+"px";act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
 function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state];fit()}
 function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
 // Size the box to its text so long names like "District of Columbia" fit.
@@ -381,7 +384,6 @@ $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
 $("mWhole").onchange=()=>{wholeChart=$("mWhole").checked;store.set("wholeChart",wholeChart?"1":"0");drawState(false)};
 $("bRef").onclick=()=>load(false);
-$("bFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
 map.on("zoomend",render);
 const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
 addEventListener("resize",refit);
