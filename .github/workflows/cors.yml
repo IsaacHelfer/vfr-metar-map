@@ -5,17 +5,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B="https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services"
-          for s in Class_Airspace Special_Use_Airspace; do
-            echo "== $s"; curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$B/$s/FeatureServer/0?f=json"; grep -i "^HTTP\|access-control-allow-origin" /tmp/h
-            python3 -c "import json;d=json.load(open('/tmp/b'));print(d.get('name'),d.get('maxRecordCount'),[f['name'] for f in d.get('fields',[])])"
-          done
-          E="where=1%3D1&geometry=-79.5,37.9,-75.0,39.8&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&f=geojson&geometryPrecision=4&maxAllowableOffset=0.002"
-          curl -s -D /tmp/h -o /tmp/c "$B/Class_Airspace/FeatureServer/0/query?$E&outFields=CLASS,LOCAL_TYPE,NAME,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM,LOWER_CODE,UPPER_CODE" -H "Origin: https://isaachelfer.github.io"; grep -i "^HTTP\|access-control-allow-origin" /tmp/h; ls -la /tmp/c
-          python3 -c "
-          import json,collections;d=json.load(open('/tmp/c'));fs=d.get('features',[]);print('n',len(fs),'exceeded',d.get('exceededTransferLimit'),d.get('properties'))
-          print(collections.Counter((f['properties'].get('CLASS'),f['properties'].get('LOCAL_TYPE')) for f in fs))
-          print([f['properties'] for f in fs[:3]])"
-          curl -s -o /tmp/d "$B/Special_Use_Airspace/FeatureServer/0/query?$E&outFields=*" ; ls -la /tmp/d
-          python3 -c "
-          import json,collections;d=json.load(open('/tmp/d'));fs=d.get('features',[]);print('n',len(fs));print(collections.Counter(f['properties'].get('TYPE_CODE') for f in fs));print([f['properties'] for f in fs[:2]])"
+          curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "https://api.planespotters.net/pub/photos/hex/a12f73"; grep -i "^HTTP\|access-control" /tmp/h; head -c 900 /tmp/b; echo
+          curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "https://api.planespotters.net/pub/photos/reg/N17597"; grep -i "^HTTP\|access-control" /tmp/h; head -c 300 /tmp/b; echo
+          curl -s "https://api.adsbdb.com/v0/aircraft/a12f73" | head -c 700; echo
