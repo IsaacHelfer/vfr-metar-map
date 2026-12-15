@@ -108,7 +108,6 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   </div>
   <div class="card counts" id="counts"></div>
   <div class="card tools">
-    <button id="bSec" class="on" title="Sectional chart background">Sectional</button>
     <button id="bRef" class="ico" title="Refresh now" aria-label="Refresh now"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="bSet" class="ico" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div class="clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
@@ -122,6 +121,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
     <button role="tab" data-t="map">Map</button><button role="tab" data-t="display">Display</button><button role="tab" data-t="updates">Updates</button>
   </div>
   <section data-t="map" role="tabpanel">
+  <label><input type="checkbox" id="mSec"> Show sectional chart</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
   </section>
@@ -207,7 +207,6 @@ list.addEventListener("mousedown",e=>{e.preventDefault();const li=e.target.close
 inp.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==inp)closeList()},0));
 
 const map=L.map("map",{zoomControl:false,doubleClickZoom:false,tapHold:false,zoomSnap:0.25,attributionControl:true,worldCopyJump:true}).setView([39,-77],7);
-const dark=L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:14,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
 // Sectional tiles only exist at zoom 8-12. Each map tile is drawn on a canvas
 // from sharper source tiles (more of them when zoomed out or on a high-DPI
 // screen) and shrunk in halving steps, which keeps chart detail crisp instead
@@ -245,13 +244,12 @@ const SharpTiles=L.GridLayer.extend({
 });
 const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,maxZoom:14,attribution:"Sectional charts: FAA"});
 if(showSec)sec.addTo(map);
-$("bSec").classList.toggle("on",showSec);
 
 const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
 let geo=null,maskLayer=null,outline=null;
-// The mask is drawn far past the screen edges (padding 3 = 3 screens each way)
+// The mask is drawn far past the screen edges (padding 1 = a full screen each way; larger can exceed GPU limits on high-DPI displays)
 // so zoom animations never reveal chart outside the state.
-const maskR=L.svg({pane:"mask",padding:3});
+const maskR=L.svg({pane:"mask",padding:1});
 const markers=L.layerGroup().addTo(map);
 let stations=[],lastOk=null,timer=null,selected=null;
 
@@ -281,7 +279,7 @@ function drawState(fit){
   outline=L.polygon(rings,{pane:"mask",renderer:maskR,color:wholeChart?"#000000":"#ffffff",weight:wholeChart?6:2.5,opacity:wholeChart?1:.9,fill:false,interactive:false}).addTo(map);
   // Only fetch chart tiles that can show inside the state.
   const bb=outline.getBounds().pad(0.05);
-  sec.options.bounds=dark.options.bounds=wholeChart?undefined:bb;sec.redraw();dark.redraw();
+  sec.options.bounds=wholeChart?undefined:bb;sec.redraw();
   if(fit)fitTo(outline.getBounds());
   return true;
 }
@@ -392,7 +390,8 @@ setInterval(tick,1000);tick();
 setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 
 function setState(k){state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
-$("bSec").onclick=()=>{showSec=!showSec;store.set("sectional",showSec?"1":"0");$("bSec").classList.toggle("on",showSec);showSec?sec.addTo(map):map.removeLayer(sec)};
+$("mSec").checked=showSec;
+$("mSec").onchange=()=>{showSec=$("mSec").checked;store.set("sectional",showSec?"1":"0");showSec?sec.addTo(map):map.removeLayer(sec)};
 // Settings > Map settings
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
