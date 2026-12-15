@@ -143,3 +143,21 @@ func quitHandler(w http.ResponseWriter, r *http.Request) {
 		os.Exit(0)
 	}()
 }
+
+// monitorHandler: POST /api/monitor?power=off|on (sleep schedule, desktop only).
+func monitorHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	switch r.URL.Query().Get("power") {
+	case "off":
+		monitorPower(false)
+	case "on":
+		monitorPower(true)
+	default:
+		http.Error(w, "bad power", http.StatusBadRequest)
+		return
+	}
+	w.Write([]byte(`{"ok":true}`))
+}

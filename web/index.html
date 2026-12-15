@@ -36,6 +36,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,
 .hzpop .leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.35}.hzpop b{font-size:14px}.hzpop pre{white-space:pre-wrap;font:11px/1.3 "JetBrains Mono",monospace;color:#aab4be;margin:6px 0 0;max-height:160px;overflow:auto}
 .aspopts{display:flex;flex-wrap:wrap;gap:0 14px;margin-left:30px}.aspopts label{margin:4px 0}
 .acphoto{display:block;margin:10px 0 2px}.acphoto img{display:block;width:100%;max-height:190px;object-fit:cover;border-radius:8px;background:#0c1014}.accredit{font-size:11px;opacity:.6;margin-bottom:4px}
+#sleepScr{position:fixed;inset:0;z-index:100000;background:#000;display:grid;place-items:center;cursor:pointer}#sleepScr[hidden]{display:none}#sleepScr span{color:#fff;opacity:.18;font-size:14px}
 .darkmap{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.8)}
 .bar{position:absolute;z-index:1000;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
 .bar>.title{justify-self:start}.bar>.counts{justify-self:center}
@@ -188,6 +189,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   </div>
 </div>
 <div id="appver"></div>
+<div id="sleepScr" hidden><span id="sleepTxt"></span></div>
 <div id="status" class="card"><span class="dot"></span><span id="st">Starting…</span></div>
 <div id="settings" role="dialog" aria-label="Settings"><div class="card">
   <button class="x" id="sx" title="Close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -227,6 +229,10 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p class="hzkey"><span style="--c:#ff3b3b">Convective</span><span style="--c:#ffa51f">Turbulence</span><span style="--c:#3fd5ff">Icing</span><span style="--c:#8f7dff">IFR</span><span style="--c:#c9925a">Mountain obscuration</span><span style="--c:#bdbdbd">Wind / LLWS</span></p>
   <p>Solid lines are SIGMETs, dashed lines are G-AIRMETs, from aviationweather.gov. Tap an area for details.</p>
   <p id="hzMsg" class="ouse" hidden></p>
+  <h3>Screen schedule</h3>
+  <label><input type="checkbox" id="sOn"> Turn the screen off on a schedule</label>
+  <div id="sOpts" class="aspopts"><label class="sel">Off at <input type="time" id="sOff"></label><label class="sel">On at <input type="time" id="sWake"></label><label id="sMonL"><input type="checkbox" id="sMon"> Also put the monitor to sleep</label></div>
+  <p id="sNote"></p>
   <h3>Beta</h3>
   <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
   <p>Try features that are still being worked on.</p>
@@ -274,6 +280,8 @@ const REFRESH_MS=5*60*1000, STALE_MIN=90, WINDY_KT=25;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const $=id=>document.getElementById(id);
+// Screen schedule: while "asleep" (or the page is hidden) nothing polls any API.
+let asleep=false;const idle=()=>asleep||document.hidden;
 
 // WEB: the iPad/web version (hosted on GitHub Pages) has no local app server.
 // Weather comes from data/metar.json, which GitHub refreshes every ~10 minutes,
@@ -540,6 +548,7 @@ async function webData(){
 let loadSeq=0;
 async function load(fit){
   clearTimeout(timer);const my=++loadSeq; // a newer load (e.g. after switching state) wins
+  if(idle()){timer=setTimeout(()=>load(fit),30000);return} // screen off or hidden: no calls
   $("st").textContent="Updating…";
   try{
     let q=`state=${encodeURIComponent(state)}`,box=null;
@@ -657,7 +666,7 @@ const wx=(()=>{
     const c=sec.getContainer&&sec.getContainer();if(c)c.classList.toggle("darkmap",dark);
     const want=on;
     if(want&&!layer){layer=L.tileLayer(url(),{pane:"radar",opacity:op/100,maxNativeZoom:9,maxZoom:14,updateWhenZooming:false,attribution:"Radar: Iowa State Mesonet"}).addTo(map);
-      timer=setInterval(()=>layer&&layer.setUrl(url()),300000)}
+      timer=setInterval(()=>layer&&!idle()&&layer.setUrl(url()),300000)}
     if(!want&&layer){map.removeLayer(layer);layer=null;clearInterval(timer)}
     if(layer)layer.setOpacity(op/100);
   }
@@ -705,6 +714,7 @@ const hz=(()=>{
   async function refresh(){
     clearTimeout(timer);
     if(!(on)){layer.clearLayers();areas=[];say("");return}
+    if(idle()){timer=setTimeout(refresh,30000);return}
     try{
       const [sig,gai]=await Promise.all([get("sigmet"),get("gairmet")]);
       if(!(on))return;
@@ -799,6 +809,40 @@ const airsp=(()=>{
 })();
 window.airspRef=airsp;
 
+// ---- Screen schedule: black screen (and optionally monitor sleep on the PC) between two times ----
+const sched=(()=>{
+  let cfg;try{cfg=JSON.parse(store.get("schedule","null"))}catch(e){}
+  if(!cfg||typeof cfg!=="object")cfg={on:false,off:"22:00",wake:"06:00",mon:false};
+  let until=0,monOff=false; // until: woken early by a tap, stays awake until then
+  const mins=t=>{const [h,m]=String(t||"0:0").split(":").map(Number);return (h||0)*60+(m||0)};
+  function inWindow(d){const n=d.getHours()*60+d.getMinutes(),a=mins(cfg.off),b=mins(cfg.wake);if(a===b)return false;return a<b?(n>=a&&n<b):(n>=a||n<b)}
+  const save=()=>store.set("schedule",JSON.stringify(cfg));
+  function wakeAll(){ // resume: refresh everything right away
+    load(false);if(window.planesRef)planesRef.update();hz.update();wx.update();if(window.webVerCheckRef)webVerCheckRef();
+  }
+  function apply(){
+    const now=new Date(),want=cfg.on&&inWindow(now)&&Date.now()>=until;
+    if(want===asleep)return;
+    asleep=want;$("sleepScr").hidden=!want;
+    $("sleepTxt").textContent=want?`Screen off until ${cfg.wake} · tap to wake`:"";
+    if(!WEB&&cfg.mon&&want){monOff=true;fetch("/api/monitor?power=off",{method:"POST"}).catch(()=>{})}
+    if(!WEB&&monOff&&!want){monOff=false;fetch("/api/monitor?power=on",{method:"POST"}).catch(()=>{})}
+    if(!want)wakeAll();
+  }
+  $("sleepScr").onclick=()=>{until=Date.now()+30*60000;apply()}; // tap: awake for 30 minutes
+  const note=WEB?"The map goes black and stops checking for weather, aircraft and updates until the on time. A web page can't switch the iPad's screen itself off, so the backlight stays on unless Auto-Lock turns it off. Tap the black screen to wake it for 30 minutes."
+    :"The app goes black and stops checking for weather, aircraft and updates until the on time. “Put the monitor to sleep” turns off every monitor on this PC at the off time and wakes them at the on time (moving the mouse also wakes them). Click the black screen to wake it for 30 minutes.";
+  $("sNote").textContent=note;$("sMonL").hidden=WEB;
+  $("sOn").checked=cfg.on;$("sOff").value=cfg.off;$("sWake").value=cfg.wake;$("sMon").checked=cfg.mon;$("sOpts").hidden=!cfg.on;
+  $("sOn").onchange=()=>{cfg.on=$("sOn").checked;$("sOpts").hidden=!cfg.on;until=0;save();apply()};
+  $("sOff").onchange=()=>{cfg.off=$("sOff").value||"22:00";until=0;save();apply()};
+  $("sWake").onchange=()=>{cfg.wake=$("sWake").value||"06:00";save();apply()};
+  $("sMon").onchange=()=>{cfg.mon=$("sMon").checked;save()};
+  setInterval(apply,15000);apply();
+  document.addEventListener("visibilitychange",()=>{if(!idle()){load(false);hz.update()}});
+  return {apply};
+})();
+
 // ---- Location: start on the user's state the first time, optional "you are here" pin ----
 // The position stays in the page; nothing is saved or sent anywhere, except the
 // one-time fallback below that looks up the state from the internet address.
@@ -890,7 +934,7 @@ const planes=(()=>{
   async function poll(){
     clearTimeout(t);
     if(!on){layer.clearLayers();byHex.clear();deselect();msg("");place();return}
-    if(document.hidden){t=setTimeout(poll,8000);return}
+    if(idle()){t=setTimeout(poll,8000);return}
     if(busy)return;busy=true;
     try{
       // Rounded so repeat requests match the relay's cache (it serves the last
@@ -1020,7 +1064,7 @@ const planes=(()=>{
     $("mPlaneLbl").disabled=!on;if(!on&&lbl){lbl=false;$("mPlaneLbl").checked=false;store.set("planeLabels","0");place()} // labels go off with the aircraft
     poll()};
   map.on("moveend",()=>{if(on){clearTimeout(t);t=setTimeout(poll,700)}});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&on)poll()});
+  document.addEventListener("visibilitychange",()=>{if(!idle()&&on)poll()});
   poll();
   return {update:poll,deselect,place};
 })();
@@ -1167,8 +1211,9 @@ if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
   }).catch(e=>{if(manual===true)$("webUpdMsg").textContent="Couldn't check: "+e.message});
   $("webUpd").hidden=false;$("webVer").textContent=window.VFR_WEB.version||"";
   $("webChk").onclick=()=>{$("webUpdMsg").textContent="Checking…";webVerCheck(true)};
-  webVerCheck();setInterval(webVerCheck,60000);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")webVerCheck()});
+  window.webVerCheckRef=webVerCheck;
+  webVerCheck();setInterval(()=>{if(!idle())webVerCheck()},60000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!asleep)webVerCheck()});
 }else{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
