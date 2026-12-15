@@ -63,7 +63,7 @@ button.on{background:#fff;color:#111}
 #detail pre{white-space:pre-wrap;word-break:break-word;font:500 15px/1.45 "JetBrains Mono",monospace;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;margin:0 0 10px}
 #detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
 #detail dt{color:var(--dim)}#detail dd{margin:0;font-weight:600}
-#detail .x{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 10px}
+#detail .x{position:absolute;top:8px;right:8px;width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center}
 .led{position:relative;width:100%;height:100%;border-radius:50%;
 background:radial-gradient(circle,#fff 0 16%,var(--c) 52%);
 box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*1.2) calc(var(--s)*.45) color-mix(in srgb,var(--c) 55%,transparent);cursor:pointer}
@@ -106,14 +106,15 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings select{font:500 16px "Inter Tight",sans-serif;color:var(--ink);background:#0d1114 linear-gradient(45deg,transparent 50%,var(--dim) 50%) no-repeat calc(100% - 16px) 55%/6px 6px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 55%,calc(100% - 11px) 55%;background-size:6px 6px;background-repeat:no-repeat;border:2px solid #4a535c;border-radius:8px;padding:8px 36px 8px 12px;min-height:44px;appearance:none;cursor:pointer}
 #settings select:hover{border-color:#8a95a1}#settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings option{background:#1a1f24;color:#fff}
-.ouse{color:#7fd88f;font-weight:600}
+#settings .ouse{color:#7fd88f;font-weight:600}
 .olist{list-style:none;margin:10px 0 0;padding:0}
 .olist li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
 .olist li span{flex:1}
-.olist button{min-height:34px;padding:4px 10px}
+.olist button{min-height:0;width:34px;height:34px;padding:0;display:grid;place-items:center;margin-left:auto;color:#ff5a5a}
+.olist button:hover{background:rgba(255,70,70,.15);border-color:#ff5a5a}
 #oProg .bar2,#uProg .bar2{height:10px;border-radius:5px;background:#0d1114;border:1px solid var(--line);overflow:hidden;margin-top:12px}
 #oBar,#uBar{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-#settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
+#settings .x{position:absolute;top:10px;right:10px;width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center}
 button.primary{background:var(--accent);border-color:var(--accent);color:#06121f}
 button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
 #bRef.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -143,7 +144,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 <div id="appver"></div>
 <div id="status" class="card"><span class="dot"></span><span id="st">Starting…</span></div>
 <div id="settings" role="dialog" aria-label="Settings"><div class="card">
-  <button class="x" id="sx">Close</button>
+  <button class="x" id="sx" title="Close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   <h2>Settings</h2>
   <div class="tabs" role="tablist">
     <button role="tab" data-t="display">Display</button><button role="tab" data-t="map">Map</button><button role="tab" data-t="updates">Updates</button><button role="tab" data-t="about">About</button>
@@ -182,7 +183,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p>Not for navigation. Always get an official weather briefing before flight.</p>
   </section>
 </div></div>
-<div id="detail" class="card"><button class="x" id="dx" aria-label="Close">Close</button><div id="dbody"></div></div>
+<div id="detail" class="card"><button class="x" id="dx" title="Close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div id="dbody"></div></div>
 
 <script src="leaflet.js"></script>
 <script>
@@ -447,7 +448,7 @@ async function refreshOffline(){
   const saved=d.states||{},mine=saved[state];
   const old=mine&&Date.now()-Date.parse(mine.date)>56*864e5;
   $("oDl").textContent=mine?(old?`Update ${STATES[state]}`:`Download ${STATES[state]} again`):`Download ${STATES[state]}`+(d.estimate?` (about ${MB(d.estimate.bytes)})`:"");
-  $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}">Delete</button></li>`).join("");
+  $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}" title="Delete saved chart" aria-label="Delete ${esc(STATES[s.name]||s.name)} chart"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg></button></li>`).join("");
   $("oUse").hidden=!mine;$("oUse").textContent=mine?`Using the saved ${STATES[state]} chart on this PC.`:"";
   const j=d.job,running=j&&!j.error&&j.done<j.total;
   // When a download finishes, redraw the chart so every piece now comes from the saved copy.
@@ -467,7 +468,7 @@ $("oDl").onclick=async()=>{const b=stateBBox();if(!b)return;
   if(!r.ok){$("oProg").hidden=false;$("oTxt").textContent=await r.text();return}
   oPolling=true;refreshOffline()};
 $("oCancel").onclick=()=>fetch("/api/offline?state=cancel",{method:"DELETE"});
-$("oList").onclick=async e=>{const k=e.target.dataset&&e.target.dataset.del;if(!k)return;e.target.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
+$("oList").onclick=async e=>{const bt=e.target.closest("[data-del]");if(!bt)return;const k=bt.dataset.del;bt.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
 
 // Settings > Map settings
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
