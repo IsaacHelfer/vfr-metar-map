@@ -84,7 +84,10 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 .cnt i.led.off{border:2px solid var(--c)}
 .plane{width:var(--s);height:var(--s);transform:rotate(var(--r));filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000)}
 .plane svg{display:block;width:100%;height:100%}
-.ptag{position:absolute;left:calc(var(--s) + 2px);top:50%;transform:translateY(-50%);white-space:nowrap;color:#ffd84a;font:700 11px/1.2 "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;pointer-events:none}
+/* Radar-scope style data block: callsign, then altitude (hundreds of ft) and type, joined to the plane by a leader line. */
+.pdb{position:absolute;left:calc(var(--s)/2);bottom:calc(var(--s)/2);pointer-events:none}
+.pdb i{position:absolute;left:0;bottom:0;width:22px;height:2px;background:#3cff5a;transform-origin:0 50%;transform:rotate(-45deg);box-shadow:0 0 2px #000}
+.pdb b{position:absolute;left:16px;bottom:14px;white-space:pre;color:#3cff5a;font:600 12px/1.15 "JetBrains Mono",monospace;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 4px rgba(60,255,90,.35)}
 .lbl{position:absolute;white-space:nowrap;line-height:16px;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
 .lbl::before{display:none}
 .leaflet-container{font-family:"Inter Tight",sans-serif}
@@ -371,14 +374,25 @@ async function loadGeo(){
   try{const r=await fetch("states.geojson");geo=await r.json();}catch(e){geo=null}
 }
 function ringsOf(f){const g=f.geometry;const polys=g.type==="Polygon"?[g.coordinates]:g.coordinates;return polys.map(p=>p[0].map(([x,y])=>[y,x]))}
+let stateRings=null;
+// Is a point inside the chosen state? (ray casting over each outline ring)
+function inState(lat,lon){
+  if(!stateRings)return true;
+  for(const r of stateRings){let inside=false;
+    for(let i=0,j=r.length-1;i<r.length;j=i++){const [yi,xi]=r[i],[yj,xj]=r[j];
+      if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside}
+    if(inside)return true}
+  return false;
+}
 function drawState(fit){
   if(maskLayer){map.removeLayer(maskLayer);maskLayer=null}
   if(outline){map.removeLayer(outline);outline=null}
+  stateRings=null;
   $("bFit").style.display=state===AREA?"none":""; // nothing to re-center on in map view
   if(state===AREA){sec.options.bounds=undefined;sec.redraw();return true}
   const f=geo&&geo.features.find(f=>f.properties.name===STATES[state]);
   if(!f)return false;
-  const rings=ringsOf(f);
+  const rings=ringsOf(f);stateRings=rings;
   const world=[[89,-360],[89,360],[-89,360],[-89,-360]];
   maskLayer=L.polygon([world,...rings],{pane:"mask",renderer:maskR,stroke:false,fillColor:"#101418",fillOpacity:1,interactive:false});
   if(!wholeChart)maskLayer.addTo(map);
@@ -599,9 +613,13 @@ const planes=(()=>{
       const seen=new Set(),s=map.getZoom()>=9?22:map.getZoom()>=7?18:14;
       for(const a of ac){
         if(a.alt_baro==="ground")continue;
+        // State view with the outside blanked: only show planes over the state.
+        if(state!==AREA&&!wholeChart&&!inState(a.lat,a.lon))continue;
         const id=a.hex;seen.add(id);
-        const tag=[(a.flight||a.r||"").trim(),alt(a.alt_baro)].filter(Boolean).join(" · ");
-        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${ICON}</div>${showLabels&&tag?`<span class="ptag" style="--s:${s}px">${esc(tag)}</span>`:""}`;
+        const call=(a.flight||a.r||a.hex||"").trim().toUpperCase();
+        const altH=typeof a.alt_baro==="number"?String(Math.max(0,Math.round(a.alt_baro/100))).padStart(3,"0"):"";
+        const blk=call+"\n"+[altH,(a.t||"").toUpperCase()].filter(Boolean).join(" ");
+        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${ICON}</div><div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`;
         const tip=`${esc((a.flight||"").trim()||a.r||a.hex)}${a.t?" · "+esc(a.t):""}<br>${alt(a.alt_baro)}${a.gs!=null?" · "+Math.round(a.gs)+" kt":""}`;
         let m=byHex.get(id);
         const icon=L.divIcon({className:"",iconSize:[s,s],html});
@@ -620,9 +638,10 @@ const planes=(()=>{
   poll();
   return {update:poll};
 })();
+window.planesRef=planes;
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
-$("mWhole").onchange=()=>{if($("mWhole").checked&&!showSec)setSec(true);setWhole($("mWhole").checked)};
+$("mWhole").onchange=()=>{if($("mWhole").checked&&!showSec)setSec(true);setWhole($("mWhole").checked);if(window.planesRef)planesRef.update()};
 $("bRef").onclick=async()=>{$("bRef").classList.add("spin");await load(false);$("bRef").classList.remove("spin")};
 map.on("zoomend",render);
 // Airport labels: placed by script so they never overlap each other or a
