@@ -1,0 +1,1 @@
+https://metar-relay.ikelberger30.workers.dev/
