@@ -606,13 +606,15 @@ const planes=(()=>{
   const isHeli=a=>a.category==="A7"||HELI_TYPES.has((a.t||"").toUpperCase());
   // Small planes (light singles/twins) vs airliners and other big jets: emitter
   // category first (A1/A2 light, A3-A6 large), then the type code, then altitude.
-  const SMALL_RE=/^(C1\d\d|C2\d\d|C3\d\d|C4\d\d|C77R|C82|P28|P32|P46|PA\d|SR2|S22T|BE\d\d|BE[0-9A-Z]{1,2}$|M20|DA[24]|DV20|RV\d|AA5|TB\d|PC12|PC6|M7|GLAS|LNC|CH\d|EVSS|BL8|CUB|J3|PTS|A1|AT\d|ULAC|GLID|COL\d|TOBA|TAMP|DHC2|BT36|EPIC|TBM\d|P210|PA\d\d)/;
+  const SMALL_RE=/^(C1\d\d|C2\d\d|C3\d\d|C4\d\d|C77R|C82|P28|P32|P46|PA\d|SR2|S22T|BE\d\d|BE[0-9A-Z]{1,2}$|M20|DA[24]|DV20|RV\d|AA5|TB\d|PC12|PC6|M7|GLAS|LNC|CH\d|EVSS|BL8|CUB|J3|PTS|ULAC|GLID|COL\d|TOBA|TAMP|DHC2|BT36|EPIC|TBM\d|P210|PA\d\d)/;
   const kind=a=>{
     if(isHeli(a))return "heli";
     const c=a.category||"",t=(a.t||"").toUpperCase();
-    if(c==="A1"||c==="A2"||c==="B1"||c==="B4")return "small";
-    if(/^A[3-6]$/.test(c))return "jet";
-    if(t)return SMALL_RE.test(t)?"small":"jet";
+    // Type code wins: regional jets and bizjets (E145, CRJ9, C560) report the
+    // same weight class (A2) as some light twins, so the class alone misleads.
+    if(t)return SMALL_RE.test(t)&&t!=="BE40"?"small":"jet";
+    if(c==="A1"||c==="B1"||c==="B4")return "small";
+    if(/^A[2-6]$/.test(c))return "jet";
     return typeof a.alt_baro==="number"&&a.alt_baro>=18000?"jet":"small";
   };
   const msg=x=>{$("pMsg").hidden=!x;$("pMsg").textContent=x||""};
