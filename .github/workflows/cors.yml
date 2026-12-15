@@ -5,9 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for i in 1 2 3 4 5 6; do curl -s -m 30 -w "  [%{http_code} %{time_total}s]\n" -H "Origin: https://isaachelfer.github.io" "https://metar-relay.ikelberger30.workers.dev/?lat=39.0&lon=-76.8&dist=$((100+i))" | head -c 400; echo; sleep 2; done
-          echo "== direct from runner"
-          curl -s -m 20 -o /dev/null -w "adsb.fi %{http_code}\n" https://opendata.adsb.fi/api/v2/lat/39/lon/-76.8/dist/100
-          curl -s -m 20 -o /dev/null -w "adsb.lol %{http_code}\n" https://api.adsb.lol/v2/lat/39/lon/-76.8/dist/100
-          curl -s -m 20 -o /dev/null -w "adsb.one %{http_code}\n" https://api.adsb.one/v2/point/39/-76.8/100
-          curl -s -m 20 -o /dev/null -w "airplanes.live %{http_code}\n" https://api.airplanes.live/v2/point/39/-76.8/100
+          for i in $(seq 1 10); do curl -s -m 40 -o /tmp/b -D /tmp/h -w "%{http_code} %{time_total}s " -H "Origin: https://isaachelfer.github.io" "https://metar-relay.ikelberger30.workers.dev/?lat=39.0&lon=-76.8&dist=$((100+i*10))"; grep -i "x-relay-version\|access-control-allow-origin" /tmp/h | tr -d '\r' | tr '\n' ' '; head -c 120 /tmp/b; echo; sleep 3; done
