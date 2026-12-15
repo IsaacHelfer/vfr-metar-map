@@ -12,6 +12,13 @@
 :root{--bg:#101418;--panel:rgba(16,20,24,.9);--ink:#f2f4f6;--dim:#9aa6b2;--line:rgba(255,255,255,.14);
 --vfr:#1fbf4a;--mvfr:#2f6dff;--ifr:#ff2a2a;--lifr:#e81ee8;--na:#8a8f96}
 *{box-sizing:border-box}
+:root{color-scheme:dark;scrollbar-color:#4a535c transparent}
+*{scrollbar-width:thin}
+::-webkit-scrollbar{width:8px;height:8px;background:transparent}
+::-webkit-scrollbar-thumb{background:#4a535c;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#6b7682}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#101418}
 .bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
@@ -24,10 +31,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .combo input{font:700 clamp(22px,2.4vw,34px)/1.1 "Inter Tight",sans-serif;color:var(--ink);background:transparent;border:0;border-bottom:2px solid transparent;padding:2px 30px 2px 0;width:12ch;outline:none;
 background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 12px) 55%,calc(100% - 6px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 .combo input:focus{border-bottom-color:#fff}
-.combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:calc(var(--row)*10 + 14px);overflow:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding:6px;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000;--row:42px}
+.combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:calc(var(--row)*10 + 14px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding:6px;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000;--row:42px}
 .combo.open ul{display:block}
 .combo li{height:var(--row);padding:0 12px;gap:8px;white-space:nowrap;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:17px;scroll-snap-align:start}
-.combo li small{color:var(--dim)}
+.combo li small{color:var(--dim);flex:none}
+.combo li span{overflow:hidden;text-overflow:ellipsis}
 .combo li.act{background:#fff;color:#111}.combo li.act small{color:#555}
 .combo li.none{color:var(--dim);cursor:default}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -174,7 +182,7 @@ function matches(q){
   return [...code,...pre,...word];
 }
 function drawList(){
-  list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}">${esc(v)}<small>${k}</small></li>`).join(""):`<li class="none">No match</li>`;
+  list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}"><span>${esc(v)}</span><small>${k}</small></li>`).join(""):`<li class="none">No match</li>`;
   // Show whole rows only: size the list to N rows and scroll in row steps.
   const R=42,n=Math.max(3,Math.min(10,Math.floor((innerHeight-160)/R)));
   list.style.maxHeight=(n*R+14)+"px";
