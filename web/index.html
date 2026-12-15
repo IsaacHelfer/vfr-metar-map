@@ -146,7 +146,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <button class="x" id="sx">Close</button>
   <h2>Settings</h2>
   <div class="tabs" role="tablist">
-    <button role="tab" data-t="map">Map</button><button role="tab" data-t="display">Display</button><button role="tab" data-t="updates">Updates</button><button role="tab" data-t="about">About</button>
+    <button role="tab" data-t="display">Display</button><button role="tab" data-t="map">Map</button><button role="tab" data-t="updates">Updates</button><button role="tab" data-t="about">About</button>
   </div>
   <section data-t="map" role="tabpanel">
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
@@ -518,7 +518,7 @@ $("bSet").onclick=openSet;
 const tabs=[...document.querySelectorAll("#settings .tabs button")],panes=[...document.querySelectorAll("#settings section")];
 function showTab(t){for(const b of tabs)b.setAttribute("aria-selected",b.dataset.t===t);for(const p of panes)p.hidden=p.dataset.t!==t;store.set("setTab",t)}
 for(const b of tabs)b.onclick=()=>showTab(b.dataset.t);
-showTab(store.get("setTab","map"));$("sx").onclick=closeSet;
+showTab(store.get("setTab","display"));$("sx").onclick=closeSet;
 $("settings").addEventListener("mousedown",e=>{if(e.target.id==="settings")closeSet()});
 addEventListener("keydown",e=>{if(e.key==="F11"&&window.appToggleFullscreen){e.preventDefault();window.appToggleFullscreen()}if(e.ctrlKey&&e.key===","){e.preventDefault();openSet()}if(e.key==="Escape")closeSet()});
 async function checkUpd(quiet){
