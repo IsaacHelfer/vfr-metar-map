@@ -510,8 +510,9 @@ async function webData(){
   if(!r.ok)throw new Error("HTTP "+r.status);
   webCache=await r.json();webAt=Date.now();return webCache;
 }
+let loadSeq=0;
 async function load(fit){
-  clearTimeout(timer);
+  clearTimeout(timer);const my=++loadSeq; // a newer load (e.g. after switching state) wins
   $("st").textContent="Updating…";
   try{
     let q=`state=${encodeURIComponent(state)}`,box=null;
@@ -533,6 +534,7 @@ async function load(fit){
       if(!r.ok)throw new Error("HTTP "+r.status);
       data=await r.json();
     }
+    if(my!==loadSeq)return; // switched state while this was loading: drop it
     const latest={};
     for(const m of Array.isArray(data)?data:[]){
       if(m.lat==null||m.lon==null||!m.icaoId)continue;
@@ -546,6 +548,7 @@ async function load(fit){
     render();
     if(fit&&state!==AREA&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
   }catch(e){
+    if(my!==loadSeq)return;
     $("status").classList.add("err");
   }
   updStatus();
@@ -577,7 +580,7 @@ function areaWhole(entering){
   if(entering){if(store.get("wholeBeforeArea",null)===null)store.set("wholeBeforeArea",wholeChart?"1":"0");if(!showSec)setSec(true);if(!wholeChart)setWhole(true)}
   else{const b=store.get("wholeBeforeArea",null);if(b!==null){store.del("wholeBeforeArea");setWhole(b==="1")}}
 }
-function setState(k){const was=state;$("mArea").checked=k===AREA;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+function setState(k){const was=state;clearTimeout(areaT);$("mArea").checked=k===AREA;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
