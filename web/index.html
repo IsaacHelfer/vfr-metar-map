@@ -245,7 +245,7 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
 const COLOR={};for(const [c,v] of CATS)COLOR[c]=css(v);
 const REFRESH_MS=5*60*1000, STALE_MIN=90, WINDY_KT=25;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const $=id=>document.getElementById(id);
 
 // WEB: the iPad/web version (hosted on GitHub Pages) has no local app server.
@@ -565,7 +565,13 @@ if(!WEB)setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 // Map view: reload the airports for the new area a moment after panning or zooming stops.
 let areaT=null;
 map.on("moveend",()=>{if(state!==AREA)return;const c=map.getCenter();store.set("areaView",JSON.stringify([c.lat,c.lng,map.getZoom()]));clearTimeout(areaT);areaT=setTimeout(()=>load(false),600)});
-function setState(k){if(k!==AREA)store.set("lastState",k);state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+// Map view always shows the whole sectional; going back to a state restores
+// the choice the person had before.
+function areaWhole(entering){
+  if(entering){if(store.get("wholeBeforeArea",null)===null)store.set("wholeBeforeArea",wholeChart?"1":"0");if(!showSec)setSec(true);if(!wholeChart)setWhole(true)}
+  else{const b=store.get("wholeBeforeArea",null);if(b!==null){store.del("wholeBeforeArea");setWhole(b==="1")}}
+}
+function setState(k){const was=state;if(k!==AREA)store.set("lastState",k);state=k;if(k===AREA&&was!==AREA)areaWhole(true);else if(k!==AREA&&was===AREA)areaWhole(false);inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
@@ -618,7 +624,7 @@ $("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");
 const planes=(()=>{
   const pane=map.createPane("planes");pane.style.zIndex=620;
   const layer=L.layerGroup().addTo(map),byHex=new Map();
-  let fails=0,on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
+  let fails=0,on=store.get("planes","1")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
   const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
   const JET='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><path d="M12 1.2c.75 0 1.25.75 1.25 1.9v5.6l8.6 5.1v1.7l-8.6-2.7v4.9l2.6 2v1.5L12 20.2l-3.85 1v-1.5l2.6-2v-4.9l-8.6 2.7v-1.7l8.6-5.1V3.1c0-1.15.5-1.9 1.25-1.9z"/></g></svg>';
   const GA='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><rect x="1.5" y="7.2" width="21" height="3.2" rx="1.2"/><path d="M12 2.8c.9 0 1.4.7 1.4 1.8V16l-.4 3h-2l-.4-3V4.6c0-1.1.5-1.8 1.4-1.8z"/><rect x="7.2" y="17" width="9.6" height="2.4" rx="1"/></g><path d="M9.3 2.1h5.4" stroke="#000" stroke-width="1.6" stroke-linecap="round"/></svg>';
