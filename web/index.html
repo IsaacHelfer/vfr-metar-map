@@ -770,7 +770,9 @@ const airsp=(()=>{
   let on=store.get("airspace","0")==="1",cls;
   try{cls=JSON.parse(store.get("airspaceCls","null"))}catch(e){}
   if(!cls||typeof cls!=="object")cls={B:1,C:1,D:1,E:1,S:1};
-  let box=null,data={cls:[],sua:[]},seq=0,mt=null,k=+store.get("airspaceOp","75")/100;
+  let seq=0,mt=null,k=+store.get("airspaceOp","75")/100;
+  // Drawn on one canvas, not thousands of SVG paths, so zooming stays quick.
+  const rend=L.canvas({pane:"airspace",padding:0.3});
   const say=(t,err)=>{$("aspMsg").hidden=!t;$("aspMsg").textContent=t||"";$("aspMsg").classList.toggle("err",!!err)};
   function style(p,sua){
     // Special use, as on the chart: prohibited, restricted, warning and alert
@@ -781,49 +783,82 @@ const airsp=(()=>{
     if(lt==="CLASS_C")return {k:"C",c:MAG,w:2.6};
     if(lt==="CLASS_D")return {k:"D",c:BLUE,w:2.2,dash:"9 6"};
     if(lt==="CLASS_E2"||lt==="CLASS_E3"||lt==="CLASS_E4")return {k:"E",c:MAG,w:2,dash:"9 6"};
-    if(lt==="CLASS_E5")return {k:"E",c:MAG,w:7,op:.22,noHalo:1}; // 700 ft floor: soft magenta edge like the chart
+    // 700 ft floor: the chart's faded magenta band, made bolder with a firm edge.
+    // (1,200 ft E5 areas, some as big as a state, aren't marked on the chart.)
+    if(lt==="CLASS_E5")return +p.LOWER_VAL>=1200?null:{k:"E",c:MAG,w:2,band:12};
     return null;
   }
-  function draw(){
-    layer.clearLayers();if(!(on))return;
-    for(const [list,sua] of [[data.cls,0],[data.sua,1]])for(const f of list){
-      const st=style(f.properties||{},sua);if(!st||!cls[st.k])continue;
-      const gj={type:"Feature",geometry:f.geometry};
-      if(!st.noHalo)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w+6,opacity:.28*k,fill:false}}).addTo(layer); // glow
-      if(st.hatch)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:8,opacity:.85*k,dashArray:"1.5 4",lineCap:"butt",fill:false}}).addTo(layer); // hatch marks
-      L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w,opacity:(st.op||1)*k,dashArray:st.dash||null,fill:false}}).addTo(layer);
-    }
-  }
+  // Airspace is fetched in 3-degree squares and kept, so zooming or panning
+  // only asks the FAA for squares not seen yet, and shapes on screen stay put.
+  const T=3,tiles=new Map(); // "svc:x:y" -> Promise of features
+  const SVC=[["Class_Airspace","OBJECTID,LOCAL_TYPE,LOWER_VAL,NAME",0],["Special_Use_Airspace","OBJECTID,TYPE_CODE,NAME",1]];
+  const fid=(f,sua)=>(sua?"s":"c")+(f.id!=null?f.id:(f.properties&&f.properties.OBJECTID!=null)?f.properties.OBJECTID:JSON.stringify(f.geometry).slice(0,80));
   async function query(svc,b,fields){
     const out=[];
     for(let off=0;off<10000;off+=2000){
       const q=new URLSearchParams({where:"1=1",geometry:`${b.W},${b.S},${b.E},${b.N}`,geometryType:"esriGeometryEnvelope",inSR:"4326",spatialRel:"esriSpatialRelIntersects",outSR:"4326",f:"geojson",geometryPrecision:"4",maxAllowableOffset:"0.002",outFields:fields,resultOffset:String(off)});
       const r=await fetch(SRC+svc+"/FeatureServer/0/query?"+q);if(!r.ok)throw new Error("HTTP "+r.status);
       const j=await r.json();if(j.error)throw new Error(j.error.message||"query failed");
-      out.push(...(j.features||[]));
-      if(!(j.exceededTransferLimit||(j.properties&&j.properties.exceededTransferLimit)))break;
+      const fs=j.features||[];out.push(...fs);off+=fs.length-2000; // step by what came back
+      if(!fs.length||!(j.exceededTransferLimit||(j.properties&&j.properties.exceededTransferLimit)))break;
     }
     return out;
   }
+  function tile(svc,fields,sua,x,y){
+    const key=svc+":"+x+":"+y;
+    if(!tiles.has(key)){
+      if(tiles.size>400)tiles.clear();
+      tiles.set(key,query(svc,{S:y*T,W:x*T,N:y*T+T,E:x*T+T},fields).then(fs=>fs.map(f=>({id:fid(f,sua),f,sua})),e=>{tiles.delete(key);throw e}));
+    }
+    return tiles.get(key);
+  }
   function want(){
-    if(state===AREA){const b=map.getBounds().pad(0.3);return {S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
+    if(state===AREA){const b=map.getBounds().pad(0.15);return {S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
     return stateBBox();
   }
-  const inside=(a,b)=>a&&b&&a.S>=b.S&&a.N<=b.N&&a.W>=b.W&&a.E<=b.E;
+  const shown=new Map(); // feature id -> {item, layers}
+  function addItem(it){
+    const st=style(it.f.properties||{},it.sua);if(!st||!cls[st.k])return null;
+    const gj={type:"Feature",geometry:it.f.geometry},o={renderer:rend,interactive:false},ls=[];
+    if(st.band)ls.push(L.geoJSON(gj,{...o,style:{color:st.c,weight:st.band,opacity:.4*k,fill:false}})); // wide soft band
+    else ls.push(L.geoJSON(gj,{...o,style:{color:st.c,weight:st.w+6,opacity:.28*k,fill:false}})); // glow
+    if(st.hatch)ls.push(L.geoJSON(gj,{...o,style:{color:st.c,weight:8,opacity:.85*k,dashArray:"1.5 4",lineCap:"butt",fill:false}})); // hatch marks
+    ls.push(L.geoJSON(gj,{...o,style:{color:st.c,weight:st.w,opacity:(st.op||1)*k,dashArray:st.dash||null,fill:false}}));
+    for(const l of ls)l.addTo(layer);
+    return ls;
+  }
+  // Show exactly these features: keep the ones already drawn, add new, drop the rest.
+  function sync(items){
+    const keep=new Set();
+    for(const it of items){if(keep.has(it.id))continue;keep.add(it.id);
+      if(!shown.has(it.id))shown.set(it.id,{it,ls:addItem(it)})}
+    for(const [id,v] of shown)if(!keep.has(id)){if(v.ls)for(const l of v.ls)layer.removeLayer(l);shown.delete(id)}
+  }
+  let cur=[]; // features for the current view, for restyling
+  function draw(){ // restyle (class ticks, strength): redraw what's loaded
+    layer.clearLayers();shown.clear();if(on)sync(cur);
+  }
   async function update(){
     $("aspOpts").hidden=!on;
-    if(!on){layer.clearLayers();say("");return}
-    const b=want();if(!b){layer.clearLayers();return}
-    if(state===AREA&&(b.N-b.S>12||b.E-b.W>16)){layer.clearLayers();box=null;say("Zoom in to see airspace.");return}
-    if(inside(state===AREA?map.getBounds():b,box)){draw();return}
-    const my=++seq;say("Loading airspace…");
-    try{
-      const [c,s]=await Promise.all([query("Class_Airspace",b,"LOCAL_TYPE,NAME"),query("Special_Use_Airspace",b,"TYPE_CODE,NAME")]);
-      if(my!==seq)return;
-      data={cls:c,sua:s};box=b;draw();say("");
-    }catch(e){if(my===seq)say("Airspace couldn't load: "+e.message,true)}
+    if(!on){layer.clearLayers();shown.clear();say("");return}
+    const b=want();if(!b){layer.clearLayers();shown.clear();return}
+    if(state===AREA&&(b.N-b.S>12||b.E-b.W>16)){layer.clearLayers();shown.clear();cur=[];say("Zoom in to see airspace.");return}
+    const my=++seq,jobs=[];
+    for(let x=Math.floor(b.W/T);x<=Math.floor(b.E/T);x++)for(let y=Math.floor(b.S/T);y<=Math.floor(b.N/T);y++)
+      for(const [svc,fields,sua] of SVC)jobs.push(tile(svc,fields,sua,x,y));
+    const got=jobs.map(()=>null);let left=jobs.length,err=null,t=null;
+    const flush=()=>{t=null;if(my!==seq)return;
+      // While squares are still loading, keep what's drawn and add as they arrive.
+      const items=got.filter(Boolean).flat();
+      if(left){for(const it of items)if(!shown.has(it.id))shown.set(it.id,{it,ls:addItem(it)})}
+      else{cur=items;sync(items)}};
+    if(jobs.length)say("Loading airspace…");
+    await Promise.all(jobs.map((p,i)=>p.then(fs=>{got[i]=fs},e=>{err=e}).finally(()=>{left--;if(!t)t=setTimeout(flush,left?150:0)})));
+    if(my!==seq)return;
+    clearTimeout(t);flush();
+    say(err?"Some airspace couldn't load: "+err.message:"",!!err);
   }
-  map.on("moveend",()=>{if(on&&state===AREA){clearTimeout(mt);mt=setTimeout(update,700)}});
+  map.on("moveend",()=>{if(on&&state===AREA){clearTimeout(mt);mt=setTimeout(update,250)}});
   $("mAsp").checked=on;$("mAsp").onchange=()=>{on=$("mAsp").checked;store.set("airspace",on?"1":"0");update()};
   for(const el of document.querySelectorAll("[data-asp]")){el.checked=!!cls[el.dataset.asp];
     el.onchange=()=>{cls[el.dataset.asp]=el.checked?1:0;store.set("airspaceCls",JSON.stringify(cls));draw()}}
