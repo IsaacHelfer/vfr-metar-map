@@ -34,7 +34,7 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-beha
 .bar>.tools{justify-self:end}
 /* Tablets and narrow windows (iPad in either orientation): state + tools on
    the first row, a compact legend centered on its own row below. */
-@media (max-width:1180px){
+@media (max-width:1300px){
   .bar{grid-template-columns:auto 1fr auto;row-gap:8px;left:10px;right:10px;top:10px}
   .bar>.title{grid-column:1;grid-row:1}.bar>.tools{grid-column:3;grid-row:1}
   .bar>.counts{grid-column:1/-1;grid-row:2;justify-self:center}
@@ -44,6 +44,7 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-beha
   .clock b{font-size:22px}
   button.ico{width:38px;min-height:38px}
   #settings{padding:60px 10px 10px}
+  .pblk{font-size:11px;line-height:13px}
 }
 @media (max-width:620px){.clock .sub{display:none}.counts{gap:8px}.cnt small{display:none}}
 .card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
@@ -423,7 +424,7 @@ function drawState(fit){
   return true;
 }
 // Keep the state clear of the top bar, which is taller when it wraps to two rows on tablets.
-function fitTo(b){const top=Math.round(document.querySelector(".bar").getBoundingClientRect().bottom)+12;map.fitBounds(b,{paddingTopLeft:[24,Math.max(60,top)],paddingBottomRight:[24,50],maxZoom:10})}
+function fitTo(b){const top=Math.round(Math.max(...[...document.querySelectorAll(".bar>.card")].map(e=>e.getBoundingClientRect().bottom)))+12;map.fitBounds(b,{paddingTopLeft:[24,Math.max(60,top)],paddingBottomRight:[24,50],maxZoom:10})}
 
 // Flight category from ceiling (lowest BKN/OVC/OVX or vertical visibility) and visibility.
 function calcCat(m){
@@ -610,7 +611,7 @@ $("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");
 const planes=(()=>{
   const pane=map.createPane("planes");pane.style.zIndex=620;
   const layer=L.layerGroup().addTo(map),byHex=new Map();
-  let on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
+  let fails=0,on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
   const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
   const routeLayer=L.layerGroup().addTo(map);
   const JET='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><path d="M12 1.2c.75 0 1.25.75 1.25 1.9v5.6l8.6 5.1v1.7l-8.6-2.7v4.9l2.6 2v1.5L12 20.2l-3.85 1v-1.5l2.6-2v-4.9l-8.6 2.7v-1.7l8.6-5.1V3.1c0-1.15.5-1.9 1.25-1.9z"/></g></svg>';
@@ -674,8 +675,12 @@ const planes=(()=>{
       for(const [id,m] of byHex)if(!seen.has(id)){layer.removeLayer(m);byHex.delete(id);if(id!==sel)acs.delete(id)}
       if(sel)showPlane(seen.has(sel));
       place();
-      msg(`${seen.size} aircraft in the air nearby.`);
-    }catch(e){msg("Aircraft couldn't load: "+e.message,true)}
+      fails=0;msg(`${seen.size} aircraft in the air nearby.`);
+    }catch(e){
+      // One failed refresh is normal with free feeds: keep the planes on screen
+      // and only say something after several misses in a row.
+      fails++;if(fails>=3)msg("Aircraft couldn't load: "+e.message,true);
+    }
     busy=false;t=setTimeout(poll,8000);
   }
   // ---- Tap a plane: details plus departure/arrival airports ----
@@ -730,7 +735,9 @@ const planes=(()=>{
     dbPane.innerHTML="";
     if(!(on&&beta&&lbl)||!byHex.size)return;
     meas.font='600 12px "JetBrains Mono",monospace';
-    const boxes=lblBoxes.slice(),s=map.getZoom()>=9?22:map.getZoom()>=7?18:14,H=30;
+    const small=innerWidth<=1300,fs=small?11:12,lh=small?13:15;
+    meas.font=`600 ${fs}px "JetBrains Mono",monospace`;
+    const boxes=lblBoxes.slice().concat(uiBoxes()),s=map.getZoom()>=9?22:map.getZoom()>=7?18:14,H=lh*2;
     const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
     const pts=[];
     for(const [id,m] of byHex){const a=acs.get(id);if(!a)continue;const p=map.latLngToLayerPoint(m.getLatLng());pts.push({a,p});boxes.push([p.x-s/2,p.y-s/2,p.x+s/2,p.y+s/2])}
@@ -739,12 +746,12 @@ const planes=(()=>{
     for(const {a,p} of pts){
       const lines=a._blk.split("\n"),W=Math.ceil(Math.max(...lines.map(l=>meas.measureText(l).width)))+6;
       let done=false;
-      for(const ln of [20,38])for(const [dx,dy] of [[1,-1],[1,1],[-1,-1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]]){
+      for(const ln of [18,28])for(const [dx,dy] of [[1,-1],[1,1],[-1,-1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]]){
         if(done)break;
         const n=Math.hypot(dx,dy),ex=p.x+dx/n*ln,ey=p.y+dy/n*ln; // leader end
         const bx=dx>0?ex+2:dx<0?ex-W-2:ex-W/2,by=dy>0?ey+2:dy<0?ey-H-2:ey-H/2;
         const b=[bx,by,bx+W,by+H];
-        if(hit(b))continue;
+        if(hit(b)||!onScreen(b))continue;
         boxes.push(b);done=true;
         const ang=Math.atan2(ey-p.y,ex-p.x)*180/Math.PI,len=Math.hypot(ex-p.x,ey-p.y)-s*0.35;
         const sx=p.x+Math.cos(ang*Math.PI/180)*s*0.35,sy=p.y+Math.sin(ang*Math.PI/180)*s*0.35;
@@ -775,10 +782,19 @@ map.on("zoomend",render);
 const labelPane=map.createPane("labels");labelPane.style.zIndex=640;labelPane.style.pointerEvents="none";
 const lblMeas=document.createElement("canvas").getContext("2d");
 let lblBoxes=[]; // lights and airport labels, in map layer pixels; aircraft labels avoid them
+// Screen panels (top bar cards, status) as boxes in map layer pixels, plus a
+// check that keeps labels on screen, so no label hides under the UI.
+function uiBoxes(){
+  const o=[];
+  for(const e of document.querySelectorAll(".bar>.card,#status")){const r=e.getBoundingClientRect();if(!r.width)continue;
+    const a=map.containerPointToLayerPoint([r.left-4,r.top-4]),b=map.containerPointToLayerPoint([r.right+4,r.bottom+4]);o.push([a.x,a.y,b.x,b.y])}
+  return o;
+}
+function onScreen(b){const sz=map.getSize(),a=map.layerPointToContainerPoint([b[0],b[1]]),c=map.layerPointToContainerPoint([b[2],b[3]]);return a.x>=4&&a.y>=4&&c.x<=sz.x-4&&c.y<=sz.y-4}
 function placeLabels(){
   labelPane.innerHTML="";
   lblMeas.font='700 12px "Inter Tight",sans-serif';
-  const r=size()/2,H=16,gap=3,boxes=[];lblBoxes=boxes;
+  const r=size()/2,H=16,gap=3,boxes=[];lblBoxes=boxes;const ui=uiBoxes();
   const pts=stations.map(m=>({m,p:map.latLngToLayerPoint([m.lat,m.lon]),t:dispId(m.icaoId)}));
   for(const q of pts)boxes.push([q.p.x-r,q.p.y-r,q.p.x+r,q.p.y+r]); // lights are obstacles
   if(!showLabels||!stations.length){if(window.planesRef)planesRef.place();return}
@@ -790,7 +806,7 @@ function placeLabels(){
     const cands=[[x+d,y-H/2],[x-d-W,y-H/2],[x-W/2,y-d-H],[x-W/2,y+d],[x+dd,y-dd-H],[x-dd-W,y-dd-H],[x+dd,y+dd],[x-dd-W,y+dd]];
     for(const [lx,ly] of cands){
       const b=[lx,ly,lx+W,ly+H];
-      if(hit(b))continue;
+      if(hit(b)||!onScreen(b)||ui.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;
       boxes.push(b);html+=`<div class="lbl" style="left:${Math.round(lx)}px;top:${Math.round(ly)}px">${esc(q.t)}</div>`;break;
     }
   }

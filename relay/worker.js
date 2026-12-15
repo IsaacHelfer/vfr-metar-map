@@ -13,6 +13,8 @@ export default {
       "Access-Control-Allow-Methods": "GET, OPTIONS",
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
+      "X-Relay-Version": "2",
+      "Access-Control-Expose-Headers": "X-Relay-Version",
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
 
@@ -23,30 +25,37 @@ export default {
       return new Response(JSON.stringify({ error: "bad lat/lon/dist" }), { status: 400, headers: cors });
     }
 
-    // Round so nearby requests share a short-lived cache entry (5 s).
+    // Round so nearby requests share a cache entry. Fresh for 5 s; if both
+    // feeds fail (they rate-limit busy Cloudflare addresses), the last good
+    // answer is served for up to 2 minutes instead of an error.
     const key = new Request(`https://relay.cache/${lat.toFixed(2)}/${lon.toFixed(2)}/${dist}`);
     const cache = caches.default;
     const hit = await cache.match(key);
-    if (hit) return new Response(hit.body, { headers: cors });
+    const age = hit ? (Date.now() - Number(hit.headers.get("x-at") || 0)) / 1000 : Infinity;
+    if (hit && age < 5) return new Response(hit.body, { headers: cors });
 
     const feeds = [
       `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
       `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
     ];
-    for (const u of feeds) {
-      try {
-        const r = await fetch(u, { headers: { "User-Agent": "vfr-metar-map-relay" } });
-        if (!r.ok) continue;
-        const j = await r.json();
-        const keep = ["hex", "flight", "r", "t", "alt_baro", "gs", "track", "lat", "lon", "category"];
-        const ac = (j.ac || j.aircraft || [])
-          .filter((a) => a.lat != null && a.lon != null && !(a.seen_pos > 60))
-          .map((a) => Object.fromEntries(keep.filter((k) => a[k] != null).map((k) => [k, a[k]])));
-        const body = JSON.stringify({ ac });
-        ctx.waitUntil(cache.put(key, new Response(body, { headers: { "Cache-Control": "max-age=5" } })));
-        return new Response(body, { headers: cors });
-      } catch (e) {}
+    const keep = ["hex", "flight", "r", "t", "alt_baro", "gs", "track", "lat", "lon", "category"];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      for (const u of feeds) {
+        try {
+          const r = await fetch(u, { headers: { "User-Agent": "vfr-metar-map-relay" } });
+          if (!r.ok) continue;
+          const j = await r.json();
+          const ac = (j.ac || j.aircraft || [])
+            .filter((a) => a.lat != null && a.lon != null && !(a.seen_pos > 60))
+            .map((a) => Object.fromEntries(keep.filter((k) => a[k] != null).map((k) => [k, a[k]])));
+          const body = JSON.stringify({ ac });
+          ctx.waitUntil(cache.put(key, new Response(body, { headers: { "Cache-Control": "max-age=120", "x-at": String(Date.now()) } })));
+          return new Response(body, { headers: cors });
+        } catch (e) {}
+      }
+      await new Promise((r) => setTimeout(r, 700));
     }
+    if (hit && age < 120) return new Response(hit.body, { headers: cors });
     return new Response(JSON.stringify({ error: "aircraft feeds unreachable" }), { status: 502, headers: cors });
   },
 };
