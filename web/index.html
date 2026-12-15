@@ -110,8 +110,6 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 .pdb{position:absolute;left:calc(var(--s)/2);bottom:calc(var(--s)/2);pointer-events:none}
 .pdb i{position:absolute;left:0;bottom:0;width:22px;height:2px;background:#3cff5a;transform-origin:0 50%;transform:rotate(-45deg);box-shadow:0 0 2px #000}
 .pdb b{position:absolute;left:16px;bottom:14px;white-space:pre;color:#3cff5a;font:600 12px/1.15 "JetBrains Mono",monospace;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 4px rgba(60,255,90,.35)}
-.rtag{background:rgba(0,0,0,.75);border:0;color:#3cff5a;font:600 12px "JetBrains Mono",monospace;box-shadow:none;padding:1px 4px}
-.rtag::before{display:none}
 .lbl{position:absolute;white-space:nowrap;line-height:16px;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
 .lbl::before{display:none}
 .leaflet-container{font-family:"Inter Tight",sans-serif}
@@ -622,7 +620,6 @@ const planes=(()=>{
   const layer=L.layerGroup().addTo(map),byHex=new Map();
   let fails=0,on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
   const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
-  const routeLayer=L.layerGroup().addTo(map);
   const JET='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><path d="M12 1.2c.75 0 1.25.75 1.25 1.9v5.6l8.6 5.1v1.7l-8.6-2.7v4.9l2.6 2v1.5L12 20.2l-3.85 1v-1.5l2.6-2v-4.9l-8.6 2.7v-1.7l8.6-5.1V3.1c0-1.15.5-1.9 1.25-1.9z"/></g></svg>';
   const GA='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><rect x="1.5" y="7.2" width="21" height="3.2" rx="1.2"/><path d="M12 2.8c.9 0 1.4.7 1.4 1.8V16l-.4 3h-2l-.4-3V4.6c0-1.1.5-1.8 1.4-1.8z"/><rect x="7.2" y="17" width="9.6" height="2.4" rx="1"/></g><path d="M9.3 2.1h5.4" stroke="#000" stroke-width="1.6" stroke-linecap="round"/></svg>';
   // Helicopters: ADS-B emitter category A7 (rotorcraft), or a known helicopter type code.
@@ -704,15 +701,6 @@ const planes=(()=>{
     return r||{error:true};
   }
   const apt=x=>x?`${esc(x.icao_code||x.iata_code||"")} · ${esc(x.name||"")}${x.municipality?", "+esc(x.municipality):""}`:"—";
-  function drawRoute(a,r){
-    routeLayer.clearLayers();
-    if(!r||!r.origin||!r.destination)return;
-    const o=[r.origin.latitude,r.origin.longitude],d=[r.destination.latitude,r.destination.longitude],p=[a.lat,a.lon];
-    L.polyline([o,p],{pane:"planes",color:"#3cff5a",weight:2,opacity:.9,interactive:false}).addTo(routeLayer);
-    L.polyline([p,d],{pane:"planes",color:"#3cff5a",weight:2,opacity:.9,dashArray:"6 6",interactive:false}).addTo(routeLayer);
-    for(const [ll,x] of [[o,r.origin],[d,r.destination]])
-      L.circleMarker(ll,{pane:"planes",radius:5,color:"#000",weight:2,fillColor:"#3cff5a",fillOpacity:1,interactive:false}).bindTooltip(esc(x.icao_code||""),{permanent:true,direction:"right",className:"rtag"}).addTo(routeLayer);
-  }
   function showPlane(live){
     const a=acs.get(sel);if(!a)return;
     const cs=(a.flight||"").trim().toUpperCase(),r=cs?routes.get(cs):{none:true};
@@ -720,13 +708,12 @@ const planes=(()=>{
       ["Speed",a.gs!=null?Math.round(a.gs)+" kt":"—"],["Heading",a.track!=null?String(Math.round(a.track)).padStart(3,"0")+"°":"—"],
       ["Type",a.t||"—"],["Registration",a.r||"—"],
       ["From",r?(r.origin?apt(r.origin):"—"):"Looking up…"],["To",r?(r.destination?apt(r.destination):"—"):"Looking up…"]];
-    const note=!r?"":r.error?"Route lookup isn't reachable right now.":r.none?"No route on file for this flight. Private and many cargo flights usually don't have one.":"Departure and arrival are from community route data and can be wrong. The line shows where the plane has been heading and is going, not its filed route.";
+    const note=!r?"":r.error?"Route lookup isn't reachable right now.":r.none?"No route on file for this flight. Private and many cargo flights usually don't have one.":"Departure and arrival are from community route data and can be wrong.";
     $("dbody").innerHTML=`<h2>${esc(cs||a.r||a.hex)}${r&&r.airline?` <span class="nm" style="margin:0;font-size:15px">${esc(r.airline.name)}</span>`:""}</h2>
     <div class="nm">${live?"Live":"Lost contact"} · ADS-B</div>
     <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${k==="From"||k==="To"?v:esc(v)}</dd>`).join("")}</dl>
     ${note?`<p class="nm" style="margin-top:10px">${note}</p>`:""}`;
     $("detail").classList.add("show");
-    drawRoute(a,r&&!r.none&&!r.error?r:null);
   }
   async function select(id){
     selected=null;sel=id;showPlane(true);
@@ -769,7 +756,7 @@ const planes=(()=>{
     }
     dbPane.innerHTML=html;
   }
-  function deselect(){if(!sel)return;sel=null;routeLayer.clearLayers()}
+  function deselect(){if(!sel)return;sel=null}
   $("mPlaneLbl").checked=lbl;
   $("mPlaneLbl").onchange=()=>{lbl=$("mPlaneLbl").checked;store.set("planeLabels",lbl?"1":"0");place()};
   $("mPlanes").checked=on;
