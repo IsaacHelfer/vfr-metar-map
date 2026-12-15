@@ -73,7 +73,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 @keyframes flash{0%,88%,100%{opacity:0}90%,94%{opacity:1}92%{opacity:.2}}
 .cnt i.led{width:20px;height:20px;--s:20px;cursor:default;border:0}
 .cnt i.led.off{border:2px solid var(--c)}
-.lbl{background:transparent;border:0;box-shadow:none;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
+.lbl{position:absolute;white-space:nowrap;line-height:16px;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
 .lbl::before{display:none}
 .leaflet-container{font-family:"Inter Tight",sans-serif}
 .leaflet-control-attribution{background:rgba(0,0,0,.55)!important;color:#bbb!important;font-size:10px}
@@ -132,6 +132,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   </div>
   <div class="card counts" id="counts"></div>
   <div class="card tools">
+    <button id="bFit" class="ico" title="Re-center on the state (Home)" aria-label="Re-center on the state"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     <button id="bRef" class="ico" title="Refresh now" aria-label="Refresh now"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="bSet" class="ico" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div class="clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
@@ -355,8 +356,7 @@ function render(){
     const icon=L.divIcon({className:"",iconSize:[s,s],html:`<div class="${cls}" style="--c:${COLOR[c]};--s:${s}px"></div>`});
     const mk=L.marker([m.lat,m.lon],{icon,keyboard:false,riseOnHover:true});
     mk.on("click",e=>{L.DomEvent.stopPropagation(e);if(selected===m.icaoId&&$("detail").classList.contains("show")){selected=null;$("detail").classList.remove("show")}else{selected=m.icaoId;showDetail(m)}});
-    if(showLabels)mk.bindTooltip(dispId(m.icaoId),{permanent:true,direction:"right",offset:[s/2+2,0],className:"lbl"});
-    else mk.bindTooltip(dispId(m.icaoId)+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
+    mk.bindTooltip(dispId(m.icaoId)+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
     markers.addLayer(mk);
   }
   const led=(c,extra="")=>`<i class="led${c==="N/A"?" off":""}${extra}" style="--c:${COLOR[c]}"></i>`;
@@ -364,6 +364,7 @@ function render(){
     +`<div class="cnt"><i class="led windy" style="--c:#fff"></i><div>${windy}<small>Windy ${WINDY_KT}+ kt</small></div></div>`;
   $("sub").textContent=`${stations.length} reporting airports`;
   if(selected){const m=stations.find(s=>s.icaoId===selected);if(m)showDetail(m)}
+  if(typeof placeLabels==="function")placeLabels();
 }
 
 function fmtWind(m){
@@ -467,8 +468,37 @@ $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabe
 $("mWhole").onchange=()=>{if($("mWhole").checked&&!showSec)setSec(true);setWhole($("mWhole").checked)};
 $("bRef").onclick=async()=>{$("bRef").classList.add("spin");await load(false);$("bRef").classList.remove("spin")};
 map.on("zoomend",render);
+// Airport labels: placed by script so they never overlap each other or a
+// light. Each label tries right, left, above, below and the diagonals; one
+// that can't fit is hidden until you zoom in.
+const labelPane=map.createPane("labels");labelPane.style.zIndex=640;labelPane.style.pointerEvents="none";
+const lblMeas=document.createElement("canvas").getContext("2d");
+function placeLabels(){
+  labelPane.innerHTML="";
+  if(!showLabels||!stations.length)return;
+  lblMeas.font='700 12px "Inter Tight",sans-serif';
+  const r=size()/2,H=16,gap=3,boxes=[];
+  const pts=stations.map(m=>({m,p:map.latLngToLayerPoint([m.lat,m.lon]),t:dispId(m.icaoId)}));
+  for(const q of pts)boxes.push([q.p.x-r,q.p.y-r,q.p.x+r,q.p.y+r]); // lights are obstacles
+  const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+  pts.sort((a,b)=>a.p.y-b.p.y||a.p.x-b.p.x);
+  let html="";
+  for(const q of pts){
+    const W=Math.ceil(lblMeas.measureText(q.t).width)+6,x=q.p.x,y=q.p.y,d=r+gap,dd=r*0.7+gap;
+    const cands=[[x+d,y-H/2],[x-d-W,y-H/2],[x-W/2,y-d-H],[x-W/2,y+d],[x+dd,y-dd-H],[x-dd-W,y-dd-H],[x+dd,y+dd],[x-dd-W,y+dd]];
+    for(const [lx,ly] of cands){
+      const b=[lx,ly,lx+W,ly+H];
+      if(hit(b))continue;
+      boxes.push(b);html+=`<div class="lbl" style="left:${Math.round(lx)}px;top:${Math.round(ly)}px">${esc(q.t)}</div>`;break;
+    }
+  }
+  labelPane.innerHTML=html;
+}
+map.on("zoomstart",()=>labelPane.style.display="none");
+map.on("zoomend",()=>{placeLabels();labelPane.style.display=""});
 const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
 addEventListener("resize",refit);
+$("bFit").onclick=refit;
 addEventListener("keydown",e=>{if(e.key==="Home"||e.key==="Escape"){refit();$("dx").click()}});
 
 // Settings > Updates
@@ -489,7 +519,7 @@ async function checkUpd(quiet){
   try{
     const u=await (await fetch("/api/update/check")).json();
     $("uVer").textContent=u.current;
-    uIns.hidden=!u.available;uNotes.hidden=!(u.available&&u.notes);uNotes.textContent=u.notes||"";
+    uIns.hidden=!u.available;uNotes.hidden=!(u.available&&u.notes);uNotes.textContent=(u.notes||"").replace(/^\s*[-*] /gm,"• ").trim();
     $("bSet").classList.toggle("badge",!!u.available);
     if(!u.configured)uMsg.textContent="Update source isn't set up in this version yet.";
     else if(u.error)uMsg.textContent=u.error;
