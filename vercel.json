@@ -1,0 +1,5 @@
+{
+  "buildCommand": "",
+  "outputDirectory": "web",
+  "functions": { "api/adsb.js": { "maxDuration": 20 } }
+}
