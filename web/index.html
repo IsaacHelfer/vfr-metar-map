@@ -42,6 +42,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .sub{color:var(--dim);font-size:14px}
 .clock{text-align:right;border-left:1px solid var(--line);padding-left:14px;margin-left:6px}
 .clock b{font:600 clamp(22px,2.2vw,32px)/1 "JetBrains Mono",monospace;display:block}
+.clock .sub{white-space:nowrap}
 .counts{display:flex;gap:18px;align-items:center}
 .cnt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:clamp(16px,1.4vw,22px)}
 .cnt i{display:inline-block;flex:none}
@@ -105,6 +106,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings select{font:500 16px "Inter Tight",sans-serif;color:var(--ink);background:#0d1114 linear-gradient(45deg,transparent 50%,var(--dim) 50%) no-repeat calc(100% - 16px) 55%/6px 6px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 55%,calc(100% - 11px) 55%;background-size:6px 6px;background-repeat:no-repeat;border:2px solid #4a535c;border-radius:8px;padding:8px 36px 8px 12px;min-height:44px;appearance:none;cursor:pointer}
 #settings select:hover{border-color:#8a95a1}#settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings option{background:#1a1f24;color:#fff}
+.ouse{color:#7fd88f;font-weight:600}
 .olist{list-style:none;margin:10px 0 0;padding:0}
 .olist li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
 .olist li span{flex:1}
@@ -152,6 +154,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
   <h3>Offline charts</h3>
   <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
+  <p id="oUse" class="ouse" hidden></p>
   <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
   <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
   <ul id="oList" class="olist"></ul>
@@ -421,7 +424,7 @@ function updStatus(){
 function tick(){
   const d=new Date();
   $("zt").textContent=String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0")+"Z";
-  $("lt").textContent=d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" local";
+  $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" local";
   // Re-render every minute so reports age into "stale" without a refetch.
   if(d.getSeconds()===0&&stations.length)render();
 }
@@ -437,7 +440,7 @@ $("mSec").onchange=()=>{setSec($("mSec").checked);if(!showSec&&wholeChart)setWho
 // Settings > Map > Offline charts
 const MB=n=>n>=1073741824?(n/1073741824).toFixed(1)+" GB":Math.round(n/1048576)+" MB";
 function stateBBox(){const b=outline&&outline.getBounds().pad(0.05);return b&&{S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
-let oPolling=false;
+let oPolling=false,oWasRunning=false;
 async function refreshOffline(){
   const b=stateBBox();const q=b?`?s=${b.S}&w=${b.W}&n=${b.N}&e=${b.E}`:"";
   let d;try{d=await (await fetch("/api/offline"+q)).json()}catch(e){return}
@@ -445,7 +448,11 @@ async function refreshOffline(){
   const old=mine&&Date.now()-Date.parse(mine.date)>56*864e5;
   $("oDl").textContent=mine?(old?`Update ${STATES[state]}`:`Download ${STATES[state]} again`):`Download ${STATES[state]}`+(d.estimate?` (about ${MB(d.estimate.bytes)})`:"");
   $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}">Delete</button></li>`).join("");
+  $("oUse").hidden=!mine;$("oUse").textContent=mine?`Using the saved ${STATES[state]} chart on this PC.`:"";
   const j=d.job,running=j&&!j.error&&j.done<j.total;
+  // When a download finishes, redraw the chart so every piece now comes from the saved copy.
+  if(oWasRunning&&!running&&j&&!j.error&&showSec)sec.redraw();
+  oWasRunning=!!running;
   $("oDl").disabled=!!running;$("oCancel").hidden=!running;
   if(j&&(running||oPolling)){
     $("oProg").hidden=false;
