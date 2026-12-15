@@ -29,6 +29,7 @@
 ::-webkit-scrollbar-button{display:none}
 html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#101418}
+.darkmap{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.8)}
 .bar{position:absolute;z-index:1000;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
 .bar>.title{justify-self:start}.bar>.counts{justify-self:center}
 .bar>.tools{justify-self:end}
@@ -206,6 +207,10 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mPlaneLbl"> Show aircraft labels</label>
   <p>Aircraft from adsb.fi (adsb.lol as backup), updated about every 8 seconds. Tap a plane for its departure and arrival airports (from adsbdb.com, mostly airline flights). Free for personal use.</p>
   <p id="pMsg" class="ouse" hidden></p>
+  <label><input type="checkbox" id="mDark"> Dark map (night mode)</label>
+  <label><input type="checkbox" id="mWx"> Weather radar overlay</label>
+  <label class="sel" for="mWxOp">Radar strength: <input type="range" id="mWxOp" min="20" max="100" step="5"></label>
+  <p>Radar is the US NEXRAD composite from Iowa State Mesonet, refreshed every 5 minutes.</p>
   </div>
   </section>
   <section data-t="display" role="tabpanel">
@@ -611,10 +616,31 @@ $("oDl").onclick=async()=>{const b=stateBBox();if(!b)return;
 $("oCancel").onclick=()=>fetch("/api/offline?state=cancel",{method:"DELETE"});
 $("oList").onclick=async e=>{const bt=e.target.closest("[data-del]");if(!bt)return;const k=bt.dataset.del;bt.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
 
+// BETA: dark chart and weather radar overlay. Self-contained: remove this
+// block and #mDark/#mWx/#mWxOp to drop them.
+const wx=(()=>{
+  const pane=map.createPane("radar");pane.style.zIndex=300;pane.style.pointerEvents="none"; // under the state mask
+  let dark=store.get("darkMap","0")==="1",on=store.get("radar","0")==="1",op=+store.get("radarOp","70"),layer=null,timer=null;
+  const url=()=>"https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t="+Math.floor(Date.now()/300000);
+  function update(){
+    const c=sec.getContainer&&sec.getContainer();if(c)c.classList.toggle("darkmap",beta&&dark);
+    const want=beta&&on;
+    if(want&&!layer){layer=L.tileLayer(url(),{pane:"radar",opacity:op/100,maxNativeZoom:9,maxZoom:14,updateWhenZooming:false,attribution:"Radar: Iowa State Mesonet"}).addTo(map);
+      timer=setInterval(()=>layer&&layer.setUrl(url()),300000)}
+    if(!want&&layer){map.removeLayer(layer);layer=null;clearInterval(timer)}
+    if(layer)layer.setOpacity(op/100);
+  }
+  $("mDark").checked=dark;$("mDark").onchange=()=>{dark=$("mDark").checked;store.set("darkMap",dark?"1":"0");update()};
+  $("mWx").checked=on;$("mWx").onchange=()=>{on=$("mWx").checked;store.set("radar",on?"1":"0");update()};
+  $("mWxOp").value=op;$("mWxOp").oninput=()=>{op=+$("mWxOp").value;store.set("radarOp",String(op));update()};
+  sec.on("add",update);
+  return {update};
+})();
+
 // Settings > Map settings
 $("mBeta").checked=beta;
 $("betaOpts").hidden=!beta;
-$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;$("betaOpts").hidden=!beta;planes.update();
+$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;$("betaOpts").hidden=!beta;planes.update();wx.update();
   if(!beta&&state===AREA){const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD");refreshOffline()}};
 
 // ---- Live aircraft (beta) ----
