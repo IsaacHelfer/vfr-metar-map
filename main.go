@@ -13,11 +13,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -50,7 +53,17 @@ var (
 func metarHandler(w http.ResponseWriter, r *http.Request) {
 	lastPing.Store(time.Now().Unix())
 	st := r.URL.Query().Get("state")
-	if !stateRe.MatchString(st) {
+	url := "https://aviationweather.gov/api/data/metar?format=json&hours=3&ids=@" + st
+	if bb := r.URL.Query().Get("bbox"); bb != "" {
+		// Map view mode (beta): every station inside south,west,north,east.
+		key, q, ok := parseBBox(bb)
+		if !ok {
+			http.Error(w, "bad bbox", http.StatusBadRequest)
+			return
+		}
+		st = key
+		url = "https://aviationweather.gov/api/data/metar?format=json&hours=3&bbox=" + q
+	} else if !stateRe.MatchString(st) {
 		http.Error(w, "bad state", http.StatusBadRequest)
 		return
 	}
@@ -61,7 +74,6 @@ func metarHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.body)
 		return
 	}
-	url := "https://aviationweather.gov/api/data/metar?format=json&hours=3&ids=@" + st
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", upstreamUA)
 	resp, err := client.Do(req)
@@ -85,6 +97,28 @@ func metarHandler(w http.ResponseWriter, r *http.Request) {
 	cache[st] = cached{time.Now(), body}
 	cacheMu.Unlock()
 	writeJSON(w, body)
+}
+
+// parseBBox checks "south,west,north,east" (degrees) and limits its size so
+// a zoomed-out view can't ask for the whole country at once.
+func parseBBox(s string) (key, q string, ok bool) {
+	parts := strings.Split(s, ",")
+	if len(parts) != 4 {
+		return "", "", false
+	}
+	var v [4]float64
+	for i, p := range parts {
+		f, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return "", "", false
+		}
+		v[i] = math.Round(f*100) / 100
+	}
+	if v[0] < -90 || v[2] > 90 || v[1] < -180 || v[3] > 180 || v[0] >= v[2] || v[1] >= v[3] || v[2]-v[0] > 15 || v[3]-v[1] > 20 {
+		return "", "", false
+	}
+	q = fmt.Sprintf("%.2f,%.2f,%.2f,%.2f", v[0], v[1], v[2], v[3])
+	return "bbox:" + q, q, true
 }
 
 func writeJSON(w http.ResponseWriter, b []byte) {
@@ -153,6 +187,7 @@ func main() {
 	mux.HandleFunc("/tiles/", tileHandler)
 	mux.HandleFunc("/api/offline", offlineHandler)
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
+	mux.HandleFunc("/api/quit", quitHandler)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		lastPing.Store(time.Now().Unix())
 		w.WriteHeader(http.StatusNoContent)

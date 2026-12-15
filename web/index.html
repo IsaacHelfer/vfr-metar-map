@@ -138,6 +138,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
     <button id="bFit" class="ico" title="Re-center on the state (Home)" aria-label="Re-center on the state"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     <button id="bRef" class="ico" title="Refresh now" aria-label="Refresh now"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="bSet" class="ico" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+<button id="bQuit" class="ico" title="Exit the app" aria-label="Exit the app"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg></button>
     <div class="clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
   </div>
 </div>
@@ -189,6 +190,9 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 <script>
 {
 const STATES={AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",PR:"Puerto Rico"};
+// "Map view" (beta): show every airport in the visible area instead of one
+// state. Kept self-contained (search for AREA) so it is easy to change or remove.
+const AREA="AREA";STATES[AREA]="Map view";
 const CATS=[["VFR","--vfr"],["MVFR","--mvfr"],["IFR","--ifr"],["LIFR","--lifr"],["N/A","--na"]];
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COLOR={};for(const [c,v] of CATS)COLOR[c]=css(v);
@@ -208,7 +212,7 @@ if(wholeChart&&!showSec)wholeChart=false;
 
 // Type-to-search state picker: matches the name or the 2-letter code.
 const inp=$("state"),list=$("slist"),combo=$("combo");
-const ALL=Object.entries(STATES).sort((a,b)=>a[1].localeCompare(b[1]));
+const ALL=[[AREA,STATES[AREA]],...Object.entries(STATES).filter(([k])=>k!==AREA).sort((a,b)=>a[1].localeCompare(b[1]))];
 let hits=[],act=0,centerNext=false;
 function matches(q){
   q=q.trim().toLowerCase();if(!q)return ALL;
@@ -218,7 +222,7 @@ function matches(q){
   return [...code,...pre,...word];
 }
 function drawList(){
-  list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}"><span>${esc(v)}</span><small>${k}</small></li>`).join(""):`<li class="none">No match</li>`;
+  list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}"><span>${esc(v)}</span><small>${k===AREA?"beta":k}</small></li>`).join(""):`<li class="none">No match</li>`;
   // Show whole rows only: size the list to N rows and scroll in row steps.
   const R=42,n=Math.max(3,Math.min(10,Math.floor((innerHeight-160)/R)));
   list.style.maxHeight=(n*R+14)+"px";
@@ -275,6 +279,17 @@ function shrink(img,size){
   return src; // the caller draws it at the final size (one last step of at most 2x)
 }
 const SharpTiles=L.GridLayer.extend({
+  // Leaflet's redraw() keeps a fractional zoom (e.g. 9.75) as the tile level,
+  // which asks for tiles that don't exist and leaves the chart blank. Round it.
+  redraw(){
+    if(this._map){
+      this._removeAllTiles();
+      const tz=this._clampZoom(Math.round(this._map.getZoom()));
+      if(tz!==this._tileZoom){this._tileZoom=tz;this._updateLevels()}
+      this._update();
+    }
+    return this;
+  },
   createTile(c,done){
     const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
     const S=Math.round(256*dpr);
@@ -330,6 +345,8 @@ function ringsOf(f){const g=f.geometry;const polys=g.type==="Polygon"?[g.coordin
 function drawState(fit){
   if(maskLayer){map.removeLayer(maskLayer);maskLayer=null}
   if(outline){map.removeLayer(outline);outline=null}
+  $("bFit").style.display=state===AREA?"none":""; // nothing to re-center on in map view
+  if(state===AREA){sec.options.bounds=undefined;sec.redraw();return true}
   const f=geo&&geo.features.find(f=>f.properties.name===STATES[state]);
   if(!f)return false;
   const rings=ringsOf(f);
@@ -383,7 +400,7 @@ function render(){
   const led=(c,extra="")=>`<i class="led${c==="N/A"?" off":""}${extra}" style="--c:${COLOR[c]}"></i>`;
   $("counts").innerHTML=CATS.map(([c])=>`<div class="cnt">${led(c)}<div>${counts[c]}<small>${c==="N/A"?"No data":c}</small></div></div>`).join("")
     +`<div class="cnt"><i class="led windy" style="--c:#fff"></i><div>${windy}<small>Windy ${WINDY_KT}+ kt</small></div></div>`;
-  $("sub").textContent=`${stations.length} reporting airports`;
+  $("sub").textContent=`${stations.length} reporting airports`+(state===AREA?" in view":"");
   if(selected){const m=stations.find(s=>s.icaoId===selected);if(m)showDetail(m)}
   if(typeof placeLabels==="function")placeLabels();
 }
@@ -412,7 +429,17 @@ async function load(fit){
   clearTimeout(timer);
   $("st").textContent="Updating…";
   try{
-    const r=await fetch(`/api/metar?state=${encodeURIComponent(state)}`);
+    let q=`state=${encodeURIComponent(state)}`;
+    if(state===AREA){
+      const b=map.getBounds().pad(0.05),f=n=>n.toFixed(2);
+      const S=Math.max(-89,b.getSouth()),N=Math.min(89,b.getNorth()),W=Math.max(-180,b.getWest()),E=Math.min(180,b.getEast());
+      if(N-S>15||E-W>20){ // too big an area: ask to zoom in rather than load the country
+        stations=[];render();$("sub").textContent="Zoom in to see airports";$("st").textContent="Zoom in to load weather";
+        timer=setTimeout(()=>load(false),REFRESH_MS);return;
+      }
+      q=`bbox=${f(S)},${f(W)},${f(N)},${f(E)}`;
+    }
+    const r=await fetch(`/api/metar?${q}`);
     if(!r.ok)throw new Error("HTTP "+r.status);
     const data=await r.json();
     const latest={};
@@ -426,7 +453,7 @@ async function load(fit){
     lastOk=new Date();
     $("status").classList.remove("err");
     render();
-    if(fit&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
+    if(fit&&state!==AREA&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
   }catch(e){
     $("status").classList.add("err");
   }
@@ -449,6 +476,9 @@ function tick(){
 setInterval(tick,1000);tick();
 setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 
+// Map view: reload the airports for the new area a moment after panning or zooming stops.
+let areaT=null;
+map.on("moveend",()=>{if(state!==AREA)return;const c=map.getCenter();store.set("areaView",JSON.stringify([c.lat,c.lng,map.getZoom()]));clearTimeout(areaT);areaT=setTimeout(()=>load(false),600)});
 function setState(k){state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
@@ -466,7 +496,8 @@ async function refreshOffline(){
   const old=mine&&Date.now()-Date.parse(mine.date)>56*864e5;
   $("oDl").textContent=mine?(old?`Update ${STATES[state]}`:`Download ${STATES[state]} again`):`Download ${STATES[state]}`+(d.estimate?` (about ${MB(d.estimate.bytes)})`:"");
   $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}" title="Delete saved chart" aria-label="Delete ${esc(STATES[s.name]||s.name)} chart"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg></button></li>`).join("");
-  $("oUse").hidden=!mine;$("oUse").textContent=mine?"Using downloaded chart":"";
+  $("oDl").hidden=state===AREA;
+  $("oUse").hidden=!mine&&state!==AREA;$("oUse").textContent=state===AREA?"Pick a state to download its chart.":mine?"Using downloaded chart":"";
   const j=d.job,running=j&&!j.error&&j.done<j.total;
   // When a download finishes, redraw the chart so every piece now comes from the saved copy.
   if(oWasRunning&&!running&&j&&!j.error&&showSec)sec.redraw();
@@ -521,9 +552,10 @@ function placeLabels(){
 }
 map.on("zoomstart",()=>labelPane.style.display="none");
 map.on("zoomend",()=>{placeLabels();labelPane.style.display=""});
-const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
+const refit=()=>{if(state===AREA)return;if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
 addEventListener("resize",refit);
 $("bFit").onclick=refit;
+$("bQuit").onclick=()=>{if(window.appQuit)window.appQuit();else fetch("/api/quit",{method:"POST"}).finally(()=>{try{window.close()}catch(e){}})};
 addEventListener("keydown",e=>{if(e.key==="Home"||e.key==="Escape"){refit();$("dx").click()}});
 
 // Settings > Updates
@@ -584,7 +616,7 @@ uIns.onclick=async()=>{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 
-(async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
+(async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(state===AREA){try{const v=JSON.parse(store.get("areaView","null"));if(v)map.setView([v[0],v[1]],v[2])}catch(e){}}if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
   load(true)})();
 }
 </script>

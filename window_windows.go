@@ -142,6 +142,10 @@ func runWindow(url string, kiosk bool) bool {
 		w.Dispatch(func() { win.setFullscreen(!win.full) })
 		return true
 	})
+	w.Bind("appQuit", func() bool {
+		w.Dispatch(func() { w.Terminate() })
+		return true
+	})
 	w.Bind("appSetDisplay", func(mode string) bool {
 		w.Dispatch(func() { win.setFullscreen(mode != "windowed") })
 		return true

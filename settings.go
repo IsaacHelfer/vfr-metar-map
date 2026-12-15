@@ -123,3 +123,23 @@ func relaunchBrowser() {
 	lastPing.Store(time.Now().Unix())
 	launchBrowser()
 }
+
+// quitHandler closes the app from its exit button when it runs in an Edge
+// window (the native window closes itself through appQuit instead).
+func quitHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		browserMu.Lock()
+		if browserCmd != nil && browserCmd.Process != nil {
+			exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(browserCmd.Process.Pid)).Run()
+			browserCmd.Process.Kill()
+		}
+		browserMu.Unlock()
+		os.Exit(0)
+	}()
+}
