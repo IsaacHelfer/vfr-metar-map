@@ -798,7 +798,19 @@ const me=(()=>{
   const icon=L.divIcon({className:"",html:PIN,iconSize:[24,34],iconAnchor:[12,33]});
   let on=store.get("myLoc","0")==="1",mk=null,watch=null;
   const say=(t)=>{$("locMsg").hidden=!t;$("locMsg").textContent=t||"";$("locMsg").classList.toggle("err",!!t)};
-  function put(c){const ll=[c.latitude,c.longitude];if(mk)mk.setLatLng(ll);else mk=L.marker(ll,{icon,pane:"me",keyboard:false,bubblingMouseEvents:false}).bindPopup("You are here",{className:"hzpop",offset:[0,-28],closeButton:false}).addTo(map)}
+  // Popup: "You are here." plus the town, from BigDataCloud's free reverse
+  // lookup made for web pages (asked again only after moving a couple of km).
+  let placeAt=null,place="";
+  const popup=()=>"<b>You are here.</b>"+(place?"<br>"+esc(place):"");
+  async function town(c){
+    if(placeAt&&map.distance(placeAt,[c.latitude,c.longitude])<2000)return;
+    placeAt=L.latLng(c.latitude,c.longitude);
+    try{const r=await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${c.latitude.toFixed(4)}&longitude=${c.longitude.toFixed(4)}&localityLanguage=en`);
+      const j=await r.json();const city=j.city||j.locality||"";const st=((j.principalSubdivisionCode||"").split("-")[1])||stateAt(c.latitude,c.longitude)||"";
+      place=[city,st].filter(Boolean).join(", ");}catch(e){const st=stateAt(c.latitude,c.longitude);place=st?STATES[st]:""}
+    if(mk)mk.setPopupContent(popup());
+  }
+  function put(c){const ll=[c.latitude,c.longitude];if(mk)mk.setLatLng(ll);else mk=L.marker(ll,{icon,pane:"me",keyboard:false,bubblingMouseEvents:false}).bindPopup(popup(),{className:"hzpop",offset:[0,-28],closeButton:false}).addTo(map);town(c)}
   function update(){
     if(on&&watch===null&&navigator.geolocation){
       watch=navigator.geolocation.watchPosition(p=>{say("");put(p.coords)},e=>say(e.code===1?"Location permission was denied. Allow it in your device settings to show your location.":"Couldn't find your location."),{maximumAge:60000,timeout:20000});
