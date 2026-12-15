@@ -189,6 +189,7 @@ func main() {
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
 	mux.HandleFunc("/api/quit", quitHandler)
 	mux.HandleFunc("/api/adsb", adsbHandler)
+	mux.HandleFunc("/api/route", routeHandler)
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		lastPing.Store(time.Now().Unix())
 		w.WriteHeader(http.StatusNoContent)

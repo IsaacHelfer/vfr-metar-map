@@ -88,6 +88,8 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 .pdb{position:absolute;left:calc(var(--s)/2);bottom:calc(var(--s)/2);pointer-events:none}
 .pdb i{position:absolute;left:0;bottom:0;width:22px;height:2px;background:#3cff5a;transform-origin:0 50%;transform:rotate(-45deg);box-shadow:0 0 2px #000}
 .pdb b{position:absolute;left:16px;bottom:14px;white-space:pre;color:#3cff5a;font:600 12px/1.15 "JetBrains Mono",monospace;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 4px rgba(60,255,90,.35)}
+.rtag{background:rgba(0,0,0,.75);border:0;color:#3cff5a;font:600 12px "JetBrains Mono",monospace;box-shadow:none;padding:1px 4px}
+.rtag::before{display:none}
 .lbl{position:absolute;white-space:nowrap;line-height:16px;color:#fff;font:700 12px "Inter Tight",sans-serif;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 0 3px #000;padding:0}
 .lbl::before{display:none}
 .leaflet-container{font-family:"Inter Tight",sans-serif}
@@ -180,7 +182,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div id="betaOpts">
   <p><b>Map view</b> is added to the top of the state list. It shows every airport in the area on screen.</p>
   <label><input type="checkbox" id="mPlanes"> Show live aircraft (ADS-B)</label>
-  <p>Aircraft from airplanes.live (adsb.fi as backup), updated about every 8 seconds. Free for personal use.</p>
+  <label><input type="checkbox" id="mPlaneLbl"> Show aircraft labels</label>
+  <p>Aircraft from airplanes.live (adsb.fi as backup), updated about every 8 seconds. Tap a plane for its departure and arrival airports (from adsbdb.com, mostly airline flights). Free for personal use.</p>
   <p id="pMsg" class="ouse" hidden></p>
   </div>
   </section>
@@ -436,7 +439,7 @@ function render(){
     const cls="led"+(c==="N/A"?" off":"")+(w?" windy":"")+(isTS(m)?" ts":"");
     const icon=L.divIcon({className:"",iconSize:[s,s],html:`<div class="${cls}" style="--c:${COLOR[c]};--s:${s}px"></div>`});
     const mk=L.marker([m.lat,m.lon],{icon,keyboard:false,riseOnHover:true});
-    mk.on("click",e=>{L.DomEvent.stopPropagation(e);if(selected===m.icaoId&&$("detail").classList.contains("show")){selected=null;$("detail").classList.remove("show")}else{selected=m.icaoId;showDetail(m)}});
+    mk.on("click",e=>{L.DomEvent.stopPropagation(e);if(window.planesRef)planesRef.deselect();if(selected===m.icaoId&&$("detail").classList.contains("show")){selected=null;$("detail").classList.remove("show")}else{selected=m.icaoId;showDetail(m)}});
     mk.bindTooltip(dispId(m.icaoId)+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
     markers.addLayer(mk);
   }
@@ -465,8 +468,8 @@ function showDetail(m){
   <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
   $("detail").classList.add("show");
 }
-$("dx").onclick=()=>{selected=null;$("detail").classList.remove("show")};
-map.on("click",()=>{selected=null;$("detail").classList.remove("show")});
+$("dx").onclick=()=>{selected=null;$("detail").classList.remove("show");if(window.planesRef)planesRef.deselect()};
+map.on("click",()=>{selected=null;$("detail").classList.remove("show");if(window.planesRef)planesRef.deselect()});
 
 // Web version: one file holds every state's latest reports. Re-read it at most
 // once a minute (panning in map view reuses it).
@@ -590,7 +593,9 @@ $("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");
 const planes=(()=>{
   const pane=map.createPane("planes");pane.style.zIndex=620;
   const layer=L.layerGroup().addTo(map),byHex=new Map();
-  let on=store.get("planes","0")==="1",t=null,busy=false;
+  let on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
+  const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
+  const routeLayer=L.layerGroup().addTo(map);
   const ICON='<svg viewBox="0 0 24 24"><path fill="#ffd84a" stroke="#000" stroke-width="1" d="M12 1.5c.9 0 1.5.9 1.5 2v6l8 4.5v2.2l-8-2.4v5l2.3 1.7V22L12 21l-3.8 1v-1.5l2.3-1.7v-5l-8 2.4V14l8-4.5v-6c0-1.1.6-2 1.5-2z"/></svg>';
   const msg=x=>{$("pMsg").hidden=!x;$("pMsg").textContent=x||""};
   const alt=a=>a==="ground"?"GND":a==null?"":a>=18000?"FL"+String(Math.round(a/100)).padStart(3,"0"):Math.round(a/100)*100+" ft";
@@ -604,7 +609,7 @@ const planes=(()=>{
   }
   async function poll(){
     clearTimeout(t);
-    if(!(on&&beta)){layer.clearLayers();byHex.clear();msg("");return}
+    if(!(on&&beta)){layer.clearLayers();byHex.clear();deselect();msg("");return}
     if(document.hidden){t=setTimeout(poll,8000);return}
     if(busy)return;busy=true;
     try{
@@ -619,24 +624,71 @@ const planes=(()=>{
         const call=(a.flight||a.r||a.hex||"").trim().toUpperCase();
         const altH=typeof a.alt_baro==="number"?String(Math.max(0,Math.round(a.alt_baro/100))).padStart(3,"0"):"";
         const blk=call+"\n"+[altH,(a.t||"").toUpperCase()].filter(Boolean).join(" ");
-        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${ICON}</div><div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`;
+        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${ICON}</div>${lbl?`<div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`:""}`;
+        acs.set(id,a);
         const tip=`${esc((a.flight||"").trim()||a.r||a.hex)}${a.t?" · "+esc(a.t):""}<br>${alt(a.alt_baro)}${a.gs!=null?" · "+Math.round(a.gs)+" kt":""}`;
         let m=byHex.get(id);
         const icon=L.divIcon({className:"",iconSize:[s,s],html});
         if(m){m.setLatLng([a.lat,a.lon]);m.setIcon(icon);m.setTooltipContent(tip)}
-        else{m=L.marker([a.lat,a.lon],{icon,pane:"planes",keyboard:false,interactive:true}).bindTooltip(tip,{direction:"top"});byHex.set(id,m);layer.addLayer(m)}
+        else{m=L.marker([a.lat,a.lon],{icon,pane:"planes",keyboard:false,interactive:true}).bindTooltip(tip,{direction:"top"});
+          m.on("click",e=>{L.DomEvent.stopPropagation(e);select(id)});byHex.set(id,m);layer.addLayer(m)}
       }
-      for(const [id,m] of byHex)if(!seen.has(id)){layer.removeLayer(m);byHex.delete(id)}
+      for(const [id,m] of byHex)if(!seen.has(id)){layer.removeLayer(m);byHex.delete(id);if(id!==sel)acs.delete(id)}
+      if(sel)showPlane(seen.has(sel));
       msg(`${seen.size} aircraft in the air nearby.`);
     }catch(e){msg("Aircraft couldn't load: "+e.message)}
     busy=false;t=setTimeout(poll,8000);
   }
+  // ---- Tap a plane: details plus departure/arrival airports ----
+  async function routeOf(cs){
+    if(routes.has(cs))return routes.get(cs);
+    let r=null;
+    try{
+      const res=await fetch(WEB?`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`:`/api/route?cs=${encodeURIComponent(cs)}`);
+      if(res.ok||res.status===404){const j=await res.json();r=(j.response&&j.response.flightroute)||{none:true}}
+    }catch(e){}
+    if(r)routes.set(cs,r);
+    return r||{error:true};
+  }
+  const apt=x=>x?`${esc(x.icao_code||x.iata_code||"")} · ${esc(x.name||"")}${x.municipality?", "+esc(x.municipality):""}`:"—";
+  function drawRoute(a,r){
+    routeLayer.clearLayers();
+    if(!r||!r.origin||!r.destination)return;
+    const o=[r.origin.latitude,r.origin.longitude],d=[r.destination.latitude,r.destination.longitude],p=[a.lat,a.lon];
+    L.polyline([o,p],{pane:"planes",color:"#3cff5a",weight:2,opacity:.9,interactive:false}).addTo(routeLayer);
+    L.polyline([p,d],{pane:"planes",color:"#3cff5a",weight:2,opacity:.9,dashArray:"6 6",interactive:false}).addTo(routeLayer);
+    for(const [ll,x] of [[o,r.origin],[d,r.destination]])
+      L.circleMarker(ll,{pane:"planes",radius:5,color:"#000",weight:2,fillColor:"#3cff5a",fillOpacity:1,interactive:false}).bindTooltip(esc(x.icao_code||""),{permanent:true,direction:"right",className:"rtag"}).addTo(routeLayer);
+  }
+  function showPlane(live){
+    const a=acs.get(sel);if(!a)return;
+    const cs=(a.flight||"").trim().toUpperCase(),r=cs?routes.get(cs):{none:true};
+    const rows=[["Altitude",a.alt_baro==="ground"?"On the ground":a.alt_baro!=null?Math.round(a.alt_baro).toLocaleString()+" ft":"—"],
+      ["Speed",a.gs!=null?Math.round(a.gs)+" kt":"—"],["Heading",a.track!=null?String(Math.round(a.track)).padStart(3,"0")+"°":"—"],
+      ["Type",a.t||"—"],["Registration",a.r||"—"],
+      ["From",r?(r.origin?apt(r.origin):"—"):"Looking up…"],["To",r?(r.destination?apt(r.destination):"—"):"Looking up…"]];
+    const note=!r?"":r.error?"Route lookup isn't reachable right now.":r.none?"No route on file for this flight. Private and many cargo flights usually don't have one.":"Departure and arrival are from community route data and can be wrong. The line shows where the plane has been heading and is going, not its filed route.";
+    $("dbody").innerHTML=`<h2>${esc(cs||a.r||a.hex)}${r&&r.airline?` <span class="nm" style="margin:0;font-size:15px">${esc(r.airline.name)}</span>`:""}</h2>
+    <div class="nm">${live?"Live":"Lost contact"} · ADS-B</div>
+    <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${k==="From"||k==="To"?v:esc(v)}</dd>`).join("")}</dl>
+    ${note?`<p class="nm" style="margin-top:10px">${note}</p>`:""}`;
+    $("detail").classList.add("show");
+    drawRoute(a,r&&!r.none&&!r.error?r:null);
+  }
+  async function select(id){
+    selected=null;sel=id;showPlane(true);
+    const a=acs.get(id),cs=a&&(a.flight||"").trim().toUpperCase();
+    if(cs&&!routes.has(cs)){await routeOf(cs);if(sel===id)showPlane(byHex.has(id))}
+  }
+  function deselect(){if(!sel)return;sel=null;routeLayer.clearLayers()}
+  $("mPlaneLbl").checked=lbl;
+  $("mPlaneLbl").onchange=()=>{lbl=$("mPlaneLbl").checked;store.set("planeLabels",lbl?"1":"0");poll()};
   $("mPlanes").checked=on;
   $("mPlanes").onchange=()=>{on=$("mPlanes").checked;store.set("planes",on?"1":"0");poll()};
   map.on("moveend",()=>{if(on&&beta){clearTimeout(t);t=setTimeout(poll,700)}});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&on&&beta)poll()});
   poll();
-  return {update:poll};
+  return {update:poll,deselect};
 })();
 window.planesRef=planes;
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;

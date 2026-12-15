@@ -11,7 +11,9 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -111,4 +113,54 @@ func fetchADSB(u string) ([]byte, error) {
 		out = append(out, a)
 	}
 	return json.Marshal(map[string]any{"ac": out})
+}
+
+// ---- Flight routes (beta) ----
+// Departure and arrival airports by callsign from adsbdb.com (community
+// route data, free). Airline flights are mostly covered; private flights
+// usually aren't. Answers are cached for 6 hours.
+
+var (
+	routeMu    sync.Mutex
+	routeCache = map[string]cached{}
+	callRe     = regexp.MustCompile(`^[A-Z0-9]{2,8}$`)
+)
+
+func routeHandler(w http.ResponseWriter, r *http.Request) {
+	cs := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("cs")))
+	if !callRe.MatchString(cs) {
+		http.Error(w, "bad callsign", http.StatusBadRequest)
+		return
+	}
+	routeMu.Lock()
+	c, ok := routeCache[cs]
+	routeMu.Unlock()
+	if ok && time.Since(c.at) < 6*time.Hour {
+		writeJSON(w, c.body)
+		return
+	}
+	req, _ := http.NewRequest("GET", "https://api.adsbdb.com/v0/callsign/"+cs, nil)
+	req.Header.Set("User-Agent", upstreamUA)
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		body = []byte(`{"response":"unknown callsign"}`)
+	default:
+		http.Error(w, fmt.Sprintf("route lookup answered %d", resp.StatusCode), http.StatusBadGateway)
+		return
+	}
+	routeMu.Lock()
+	if len(routeCache) > 2000 {
+		routeCache = map[string]cached{}
+	}
+	routeCache[cs] = cached{time.Now(), body}
+	routeMu.Unlock()
+	writeJSON(w, body)
 }
