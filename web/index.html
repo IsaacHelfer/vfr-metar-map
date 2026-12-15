@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="METAR Map">
+<meta name="theme-color" content="#101418">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="config.js"></script>
 <title>VFR METAR Map</title>
 <meta name="claude:search" content="A full-screen wall display of live airport weather for one US state. Each METAR-reporting airport glows as a colored light over an FAA VFR sectional chart: green VFR, blue MVFR, red IFR, magenta LIFR, blinking when windy.">
 <link rel="stylesheet" href="leaflet.css">
@@ -21,7 +29,7 @@
 ::-webkit-scrollbar-button{display:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#101418}
-.bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
+.bar{position:absolute;z-index:1000;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
 .bar>.title{justify-self:start}.bar>.counts{justify-self:center}
 .bar>.tools{justify-self:end}
 @media (max-width:1180px){.bar{display:flex;flex-wrap:wrap}.bar>.tools{margin-left:auto}}
@@ -154,12 +162,15 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
-  <h3>Offline charts</h3>
+  <div id="offSec"><h3>Offline charts</h3>
   <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
   <p id="oUse" class="ouse" hidden></p>
   <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
   <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
-  <ul id="oList" class="olist"></ul>
+  <ul id="oList" class="olist"></ul></div>
+  <h3>Beta</h3>
+  <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
+  <p>Try features that are still being worked on. Right now this adds <b>Map view</b> to the top of the state list, which shows every airport in the area on screen.</p>
   </section>
   <section data-t="display" role="tabpanel">
   <label class="sel" for="dMode">Mode: <select id="dMode"><option value="fullscreen">Full screen</option><option value="windowed">Windowed</option></select></label>
@@ -201,6 +212,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const $=id=>document.getElementById(id);
 
+// WEB: the iPad/web version (hosted on GitHub Pages) has no local app server.
+// Weather comes from data/metar.json, which GitHub refreshes every ~10 minutes,
+// and chart tiles come straight from the FAA.
+const WEB=!!window.VFR_WEB;
+if(WEB)document.body.classList.add("web");
 const params=new URLSearchParams(location.search);
 if(params.has("kiosk"))document.body.classList.add("kiosk");
 let state=(params.get("state")||store.get("state","MD")).toUpperCase();
@@ -212,7 +228,11 @@ if(wholeChart&&!showSec)wholeChart=false;
 
 // Type-to-search state picker: matches the name or the 2-letter code.
 const inp=$("state"),list=$("slist"),combo=$("combo");
-const ALL=[[AREA,STATES[AREA]],...Object.entries(STATES).filter(([k])=>k!==AREA).sort((a,b)=>a[1].localeCompare(b[1]))];
+const BASE=Object.entries(STATES).filter(([k])=>k!==AREA).sort((a,b)=>a[1].localeCompare(b[1]));
+let beta=store.get("beta","0")==="1";
+let ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;
+if(state===AREA&&!beta)state=STATES[store.get("lastState","")]&&store.get("lastState")!==AREA?store.get("lastState"):"MD";
+if(state!==AREA)store.set("lastState",state);
 let hits=[],act=0,centerNext=false;
 function matches(q){
   q=q.trim().toLowerCase();if(!q)return ALL;
@@ -262,7 +282,7 @@ const map=L.map("map",{zoomControl:false,fadeAnimation:false,attributionControl:
 // from sharper source tiles (more of them when zoomed out or on a high-DPI
 // screen) and shrunk in halving steps, which keeps chart detail crisp instead
 // of letting the browser squash a big tile in one blurry step.
-const SEC_URL="/tiles/"; // served by the app from its disk cache, fetched from the FAA when missing
+const SEC_URL=WEB?"https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/":"/tiles/"; // served by the app from its disk cache, fetched from the FAA when missing
 // Shrinks an image by halving its size step by step (each step averages
 // 2x2 pixels), so lines and text stay crisp instead of going grainy.
 const shrinkA=document.createElement("canvas"),shrinkB=document.createElement("canvas");
@@ -425,11 +445,20 @@ function showDetail(m){
 $("dx").onclick=()=>{selected=null;$("detail").classList.remove("show")};
 map.on("click",()=>{selected=null;$("detail").classList.remove("show")});
 
+// Web version: one file holds every state's latest reports. Re-read it at most
+// once a minute (panning in map view reuses it).
+let webCache=null,webAt=0;
+async function webData(){
+  if(webCache&&Date.now()-webAt<60000)return webCache;
+  const r=await fetch("data/metar.json?"+Math.floor(Date.now()/60000),{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  webCache=await r.json();webAt=Date.now();return webCache;
+}
 async function load(fit){
   clearTimeout(timer);
   $("st").textContent="Updating…";
   try{
-    let q=`state=${encodeURIComponent(state)}`;
+    let q=`state=${encodeURIComponent(state)}`,box=null;
     if(state===AREA){
       const b=map.getBounds().pad(0.05),f=n=>n.toFixed(2);
       const S=Math.max(-89,b.getSouth()),N=Math.min(89,b.getNorth()),W=Math.max(-180,b.getWest()),E=Math.min(180,b.getEast());
@@ -437,11 +466,17 @@ async function load(fit){
         stations=[];render();$("sub").textContent="Zoom in to see airports";$("st").textContent="Zoom in to load weather";
         timer=setTimeout(()=>load(false),REFRESH_MS);return;
       }
-      q=`bbox=${f(S)},${f(W)},${f(N)},${f(E)}`;
+      q=`bbox=${f(S)},${f(W)},${f(N)},${f(E)}`;box=[S,W,N,E];
     }
-    const r=await fetch(`/api/metar?${q}`);
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const data=await r.json();
+    let data;
+    if(WEB){
+      const w=await webData();
+      data=box?Object.values(w.s).flat().filter(m=>m.lat>=box[0]&&m.lat<=box[2]&&m.lon>=box[1]&&m.lon<=box[3]):(w.s[state]||[]);
+    }else{
+      const r=await fetch(`/api/metar?${q}`);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      data=await r.json();
+    }
     const latest={};
     for(const m of Array.isArray(data)?data:[]){
       if(m.lat==null||m.lon==null||!m.icaoId)continue;
@@ -450,7 +485,7 @@ async function load(fit){
       if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
     }
     stations=Object.values(latest);
-    lastOk=new Date();
+    lastOk=WEB&&webCache?new Date(webCache.t):new Date();
     $("status").classList.remove("err");
     render();
     if(fit&&state!==AREA&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
@@ -463,7 +498,7 @@ async function load(fit){
 function updStatus(){
   const err=$("status").classList.contains("err");
   const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"never";
-  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated: ${t}`;
+  $("st").textContent=err?(WEB?`Can't load weather · last good update ${t} · retrying in 5 min`:`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`):`Updated: ${t}`;
 }
 
 function tick(){
@@ -474,12 +509,12 @@ function tick(){
   if(d.getSeconds()===0&&stations.length)render();
 }
 setInterval(tick,1000);tick();
-setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
+if(!WEB)setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 
 // Map view: reload the airports for the new area a moment after panning or zooming stops.
 let areaT=null;
 map.on("moveend",()=>{if(state!==AREA)return;const c=map.getCenter();store.set("areaView",JSON.stringify([c.lat,c.lng,map.getZoom()]));clearTimeout(areaT);areaT=setTimeout(()=>load(false),600)});
-function setState(k){state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+function setState(k){if(k!==AREA)store.set("lastState",k);state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("mSec").checked=showSec;
 function setSec(on){showSec=on;$("mSec").checked=on;store.set("sectional",on?"1":"0");on?sec.addTo(map):map.removeLayer(sec)}
 function setWhole(on){wholeChart=on;$("mWhole").checked=on;store.set("wholeChart",on?"1":"0");drawState(false)}
@@ -490,6 +525,7 @@ const MB=n=>n>=1073741824?(n/1073741824).toFixed(1)+" GB":Math.round(n/1048576)+
 function stateBBox(){const b=outline&&outline.getBounds().pad(0.05);return b&&{S:b.getSouth(),W:b.getWest(),N:b.getNorth(),E:b.getEast()}}
 let oPolling=false,oWasRunning=false;
 async function refreshOffline(){
+  if(WEB)return;
   const b=stateBBox();const q=b?`?s=${b.S}&w=${b.W}&n=${b.N}&e=${b.E}`:"";
   let d;try{d=await (await fetch("/api/offline"+q)).json()}catch(e){return}
   const saved=d.states||{},mine=saved[state];
@@ -519,6 +555,9 @@ $("oCancel").onclick=()=>fetch("/api/offline?state=cancel",{method:"DELETE"});
 $("oList").onclick=async e=>{const bt=e.target.closest("[data-del]");if(!bt)return;const k=bt.dataset.del;bt.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
 
 // Settings > Map settings
+$("mBeta").checked=beta;
+$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");ALL=beta?[[AREA,STATES[AREA]],...BASE]:BASE;
+  if(!beta&&state===AREA){const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD");refreshOffline()}};
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
 $("mLbl").onchange=()=>{showLabels=$("mLbl").checked;store.set("labels",showLabels?"1":"0");render()};
 $("mWhole").onchange=()=>{if($("mWhole").checked&&!showSec)setSec(true);setWhole($("mWhole").checked)};
@@ -568,7 +607,7 @@ $("bSet").onclick=openSet;
 const tabs=[...document.querySelectorAll("#settings .tabs button")],panes=[...document.querySelectorAll("#settings section")];
 function showTab(t){for(const b of tabs)b.setAttribute("aria-selected",b.dataset.t===t);for(const p of panes)p.hidden=p.dataset.t!==t;store.set("setTab",t)}
 for(const b of tabs)b.onclick=()=>showTab(b.dataset.t);
-showTab(store.get("setTab","display"));$("sx").onclick=closeSet;
+{const t=store.get("setTab",WEB?"map":"display");showTab(WEB&&(t==="display"||t==="updates")?"map":t)}$("sx").onclick=closeSet;
 $("settings").addEventListener("mousedown",e=>{if(e.target.id==="settings")closeSet()});
 addEventListener("keydown",e=>{if(e.key==="F11"&&window.appToggleFullscreen){e.preventDefault();window.appToggleFullscreen()}if(e.ctrlKey&&e.key===","){e.preventDefault();openSet()}if(e.key==="Escape")closeSet()});
 async function checkUpd(quiet){
@@ -587,7 +626,7 @@ async function checkUpd(quiet){
 $("uCheck").onclick=()=>checkUpd(false);
 // Settings > Display (saved by the app so it applies at launch)
 const dMode=$("dMode");
-fetch("/api/settings").then(r=>r.json()).then(x=>{dMode.value=x.display}).catch(()=>{});
+if(!WEB)fetch("/api/settings").then(r=>r.json()).then(x=>{dMode.value=x.display}).catch(()=>{});
 dMode.onchange=async()=>{
   const v=dMode.value;
   $("dMsg").textContent="Saving… the window will reopen in this mode.";
@@ -613,8 +652,14 @@ uIns.onclick=async()=>{
     poll();
   }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false;$("uProg").hidden=true}
 };
+if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
+  // No Display/Updates tabs, offline downloads or exit button on the web: the
+  // browser handles those. Map settings and beta options still apply.
+  for(const el of document.querySelectorAll('[data-t="display"],[data-t="updates"],#offSec,#bQuit'))el.style.display="none";
+}else{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
+}
 
 (async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(state===AREA){try{const v=JSON.parse(store.get("areaView","null"));if(v)map.setView([v[0],v[1]],v[2])}catch(e){}}if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
   load(true)})();
