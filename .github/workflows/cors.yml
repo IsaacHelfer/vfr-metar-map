@@ -5,4 +5,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for i in $(seq 1 10); do curl -s -m 40 -o /tmp/b -D /tmp/h -w "RES %{http_code} %{time_total}s " -H "Origin: https://isaachelfer.github.io" "https://vfr-metar-map.vercel.app/api/adsb?lat=39.0&lon=-76.8&dist=$((100+i*10))"; grep -i "x-relay-version\|access-control-allow-origin" /tmp/h | tr -d '\r' | tr '\n' ' '; head -c 150 /tmp/b; echo; sleep 3; done
+          for u in "https://aviationweather.gov/api/data/airsigmet?format=json" "https://aviationweather.gov/api/data/gairmet?format=json"; do
+            echo "== $u"; curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"; grep -i "^HTTP\|access-control" /tmp/h; ls -la /tmp/b
+            python3 -c "
+          import json;d=json.load(open('/tmp/b'));print('count',len(d));
+          import collections;print(collections.Counter((x.get('airSigmetType') or x.get('product'),x.get('hazard')) for x in d).most_common(20))
+          for x in d[:2]:
+            y=dict(x)
+            for k in ('coords',):
+              if k in y: y[k]=str(y[k])[:200]
+            print(json.dumps(y)[:1500])
+          "
+          done
