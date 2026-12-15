@@ -598,11 +598,23 @@ const planes=(()=>{
   let on=store.get("planes","0")==="1",lbl=store.get("planeLabels","1")==="1",t=null,busy=false;
   const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
   const routeLayer=L.layerGroup().addTo(map);
-  const ICON='<svg viewBox="0 0 24 24"><path fill="#ffd84a" stroke="#000" stroke-width="1" d="M12 1.5c.9 0 1.5.9 1.5 2v6l8 4.5v2.2l-8-2.4v5l2.3 1.7V22L12 21l-3.8 1v-1.5l2.3-1.7v-5l-8 2.4V14l8-4.5v-6c0-1.1.6-2 1.5-2z"/></svg>';
+  const JET='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><path d="M12 1.2c.75 0 1.25.75 1.25 1.9v5.6l8.6 5.1v1.7l-8.6-2.7v4.9l2.6 2v1.5L12 20.2l-3.85 1v-1.5l2.6-2v-4.9l-8.6 2.7v-1.7l8.6-5.1V3.1c0-1.15.5-1.9 1.25-1.9z"/></g></svg>';
+  const GA='<svg viewBox="0 0 24 24"><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><rect x="1.5" y="7.2" width="21" height="3.2" rx="1.2"/><path d="M12 2.8c.9 0 1.4.7 1.4 1.8V16l-.4 3h-2l-.4-3V4.6c0-1.1.5-1.8 1.4-1.8z"/><rect x="7.2" y="17" width="9.6" height="2.4" rx="1"/></g><path d="M9.3 2.1h5.4" stroke="#000" stroke-width="1.6" stroke-linecap="round"/></svg>';
   // Helicopters: ADS-B emitter category A7 (rotorcraft), or a known helicopter type code.
-  const HELO='<svg viewBox="0 0 24 24"><g stroke="#000" stroke-width="1"><path fill="#ffd84a" d="M11 14.5h2l-.4 7h1.9v1.2h-5v-1.2h1.9z"/><ellipse fill="#ffd84a" cx="12" cy="10" rx="3" ry="4.6"/></g><g stroke="#000" stroke-width="3.2" stroke-linecap="round"><path d="M3.5 3.5l17 13M20.5 3.5l-17 13"/></g><g stroke="#ffd84a" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l17 13M20.5 3.5l-17 13"/></g><circle cx="12" cy="10" r="1.3" fill="#000"/></svg>';
+  const HELO='<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="8.4" fill="rgba(255,216,74,.22)" stroke="rgba(0,0,0,.6)" stroke-width=".7"/><g stroke="#000" stroke-width="1.9" stroke-linecap="round"><path d="M5.2 3.2l13.6 11.6M18.8 3.2L5.2 14.8"/></g><g stroke="#ffd84a" stroke-width=".8" stroke-linecap="round"><path d="M5.2 3.2l13.6 11.6M18.8 3.2L5.2 14.8"/></g><g fill="#ffd84a" stroke="#000" stroke-width="1" stroke-linejoin="round"><path d="M11.2 13h1.6l-.3 7.6h-1z"/><path d="M9.2 20.2h5.6v1.5H9.2z"/><ellipse cx="12" cy="9.6" rx="3.3" ry="5"/></g><circle cx="12" cy="8.6" r="1" fill="#000"/></svg>';
   const HELI_TYPES=new Set("R22 R44 R66 EC20 EC25 EC30 EC35 EC45 EC55 EC75 H135 H145 H160 H175 AS32 AS50 AS55 AS65 AS3B B06 B06T B205 B212 B214 B222 B230 B407 B412 B427 B429 B430 B47G B47J B505 B525 BK17 A109 A119 A129 A139 A149 A169 A189 AW09 S55 S58 S61 S64 S70 S76 S92 H47 CH47 H53 H53S H60 H64 UH1 UH1Y MI8 MI17 MI24 MI26 EH10 NH90 EN28 EN48 H269 H500 MD60 MD52 KMAX K126 GAZL ALO2 ALO3 LYNX PUMA SUPU TIGR V22 CABR GYRO".split(" "));
   const isHeli=a=>a.category==="A7"||HELI_TYPES.has((a.t||"").toUpperCase());
+  // Small planes (light singles/twins) vs airliners and other big jets: emitter
+  // category first (A1/A2 light, A3-A6 large), then the type code, then altitude.
+  const SMALL_RE=/^(C1\d\d|C2\d\d|C3\d\d|C4\d\d|C77R|C82|P28|P32|P46|PA\d|SR2|S22T|BE\d\d|BE[0-9A-Z]{1,2}$|M20|DA[24]|DV20|RV\d|AA5|TB\d|PC12|PC6|M7|GLAS|LNC|CH\d|EVSS|BL8|CUB|J3|PTS|A1|AT\d|ULAC|GLID|COL\d|TOBA|TAMP|DHC2|BT36|EPIC|TBM\d|P210|PA\d\d)/;
+  const kind=a=>{
+    if(isHeli(a))return "heli";
+    const c=a.category||"",t=(a.t||"").toUpperCase();
+    if(c==="A1"||c==="A2"||c==="B1"||c==="B4")return "small";
+    if(/^A[3-6]$/.test(c))return "jet";
+    if(t)return SMALL_RE.test(t)?"small":"jet";
+    return typeof a.alt_baro==="number"&&a.alt_baro>=18000?"jet":"small";
+  };
   const msg=x=>{$("pMsg").hidden=!x;$("pMsg").textContent=x||""};
   const alt=a=>a==="ground"?"GND":a==null?"":a>=18000?"FL"+String(Math.round(a/100)).padStart(3,"0"):Math.round(a/100)*100+" ft";
   async function feed(lat,lon,dist){
@@ -630,11 +642,12 @@ const planes=(()=>{
         const call=(a.flight||a.r||a.hex||"").trim().toUpperCase();
         const altH=typeof a.alt_baro==="number"?String(Math.max(0,Math.round(a.alt_baro/100))).padStart(3,"0"):"";
         const blk=call+"\n"+[altH,(a.t||"").toUpperCase()].filter(Boolean).join(" ");
-        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${isHeli(a)?HELO:ICON}</div>`;
+        const k=kind(a),ps=k==="heli"?Math.round(s*1.35):s; // rotor disc needs a bit more room
+        const html=`<div class="plane" style="--s:${ps}px;--r:${a.track||0}deg">${{heli:HELO,small:GA,jet:JET}[k]}</div>`;
         acs.set(id,a);a._blk=blk;
         const tip=`${esc((a.flight||"").trim()||a.r||a.hex)}${a.t?" · "+esc(a.t):""}<br>${alt(a.alt_baro)}${a.gs!=null?" · "+Math.round(a.gs)+" kt":""}`;
         let m=byHex.get(id);
-        const icon=L.divIcon({className:"",iconSize:[s,s],html});
+        const icon=L.divIcon({className:"",iconSize:[ps,ps],html});
         if(m){m.setLatLng([a.lat,a.lon]);m.setIcon(icon);m.setTooltipContent(tip)}
         else{m=L.marker([a.lat,a.lon],{icon,pane:"planes",keyboard:false,interactive:true}).bindTooltip(tip,{direction:"top"});
           m.on("click",e=>{L.DomEvent.stopPropagation(e);select(id)});byHex.set(id,m);layer.addLayer(m)}
