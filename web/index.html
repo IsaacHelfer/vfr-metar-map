@@ -32,6 +32,7 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-beha
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}label:has(input:disabled){opacity:.45}
 .hzkey{display:flex;flex-wrap:wrap;gap:4px 12px}.hzkey span{display:inline-flex;align-items:center;gap:5px}.hzkey span::before{content:"";width:14px;height:3px;border-radius:2px;background:var(--c)}
 .hzpop .leaflet-popup-content-wrapper,.hzpop .leaflet-popup-tip{background:#161b21;color:#e8ecf0;border:1px solid #2b333c}
+.hzitem{border-left:3px solid var(--c);padding-left:8px}.hzitem+.hzitem{margin-top:10px;padding-top:8px;border-top:1px solid #2b333c}.hzcount{font-size:12px;opacity:.65;margin-bottom:6px}
 .hzpop .leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.35}.hzpop b{font-size:14px}.hzpop pre{white-space:pre-wrap;font:11px/1.3 "JetBrains Mono",monospace;color:#aab4be;margin:6px 0 0;max-height:160px;overflow:auto}
 .aspopts{display:flex;flex-wrap:wrap;gap:0 14px;margin-left:30px}.aspopts label{margin:4px 0}
 .acphoto{display:block;margin:10px 0 2px}.acphoto img{display:block;width:100%;max-height:190px;object-fit:cover;border-radius:8px;background:#0c1014}.accredit{font-size:11px;opacity:.6;margin-bottom:4px}
@@ -681,19 +682,30 @@ const hz=(()=>{
     if(WEB){const r=await fetch("data/hazards.json?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();return j[kind]||[]}
     const r=await fetch("/api/hazards?kind="+kind);if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();
   }
+  // Tapping the map lists every area under that spot in one popup, SIGMETs first.
+  let areas=[];
   function area(pts,o,html){
     if(!Array.isArray(pts)||pts.length<3)return;
     const ll=pts.map(p=>[+p.lat,+p.lon]).filter(p=>isFinite(p[0])&&isFinite(p[1]));
-    L.polygon(ll,{pane:"hazards",color:o.c,weight:o.sig?2.5:1.8,dashArray:o.sig?null:"7 5",fillColor:o.c,fillOpacity:o.sig?.12:.07,interactive:true,bubblingMouseEvents:false})
-      .bindPopup(html,{className:"hzpop",maxWidth:320,autoPanPadding:[20,90]}).addTo(layer);
+    L.polygon(ll,{pane:"hazards",color:o.c,weight:o.sig?2.5:1.8,dashArray:o.sig?null:"7 5",fillColor:o.c,fillOpacity:o.sig?.12:.07,interactive:false}).addTo(layer);
+    areas.push({ll,sig:!!o.sig,c:o.c,html});
   }
+  map.on("click",e=>{
+    if(!(beta&&on)||!areas.length)return;
+    const {lat,lng}=e.latlng;
+    if(!state||(state!==AREA&&!wholeChart&&!inState(lat,lng)))return; // area is hidden outside the state
+    const hit=areas.filter(a=>inRings([a.ll],lat,lng)).sort((a,b)=>b.sig-a.sig);
+    if(!hit.length)return;
+    const body=(hit.length>1?`<div class="hzcount">${hit.length} areas here</div>`:"")+hit.map(a=>`<div class="hzitem" style="--c:${a.c}">${a.html}</div>`).join("");
+    L.popup({className:"hzpop",maxWidth:340,maxHeight:Math.max(200,innerHeight-220),autoPanPadding:[20,90]}).setLatLng(e.latlng).setContent(body).openOn(map);
+  });
   async function refresh(){
     clearTimeout(timer);
-    if(!(beta&&on)){layer.clearLayers();say("");return}
+    if(!(beta&&on)){layer.clearLayers();areas=[];say("");return}
     try{
       const [sig,gai]=await Promise.all([get("sigmet"),get("gairmet")]);
       if(!(beta&&on))return;
-      layer.clearLayers();let n=0;
+      layer.clearLayers();areas=[];let n=0;
       for(const g of gai){if(g.forecastHour!==0||g.geometryType!=="AREA"||SKIP[g.hazard])continue;
         const c=COL[g.hazard]||"#bdbdbd",lo=fl(g.base),hi=fl(g.top);
         area(g.coords,{c},`<b>AIRMET ${esc(g.product||"")} · ${esc(NAME[g.hazard]||g.hazard)}</b><br>${lo!=null||hi!=null?esc(`${ft(lo)||"SFC"} to ${ft(hi)||"?"}`)+"<br>":""}${g.due_to?esc(g.due_to)+"<br>":""}Valid until ${esc(hhmm(g.expireTime*1000))}`);n++}
