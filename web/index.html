@@ -273,10 +273,14 @@ let stations=[],lastOk=null,timer=null,selected=null;
 // a few hundred feet off, so lights are placed on the reference point.
 let ARP={};
 async function loadARP(){try{ARP=await (await fetch("airports.json")).json()}catch(e){ARP={}}}
-function placeOnARP(m){
-  const a=ARP[m.icaoId];if(!a)return;
+// Weather stations that aren't at an airport (e.g. KDMH, Baltimore Inner
+// Harbor) are hidden for now. Set to false to show them again.
+const HIDE_NON_AIRPORT=true;
+function placeOnARP(m){ // returns true when the station is at a known airport
+  const a=ARP[m.icaoId];if(!a)return false;
   const d=Math.hypot(a[0]-m.lat,(a[1]-m.lon)*Math.cos(m.lat*Math.PI/180));
-  if(d<0.05){m.lat=a[0];m.lon=a[1]} // ignore matches more than ~5 km away
+  if(d<0.05){m.lat=a[0];m.lon=a[1];return true} // ignore matches more than ~5 km away
+  return false;
 }
 async function loadGeo(){
   try{const r=await fetch("states.geojson");geo=await r.json();}catch(e){geo=null}
@@ -373,7 +377,7 @@ async function load(fit){
     const latest={};
     for(const m of Array.isArray(data)?data:[]){
       if(m.lat==null||m.lon==null||!m.icaoId)continue;
-      placeOnARP(m);
+      if(!placeOnARP(m)&&HIDE_NON_AIRPORT&&Object.keys(ARP).length)continue;
       const p=latest[m.icaoId];
       if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
     }
