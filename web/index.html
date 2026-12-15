@@ -84,6 +84,8 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 .cnt i.led.off{border:2px solid var(--c)}
 .plane{width:var(--s);height:var(--s);transform:rotate(var(--r));filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000)}
 .plane svg{display:block;width:100%;height:100%}
+.pldr{position:absolute;height:2px;margin-top:-1px;background:#3cff5a;transform-origin:0 50%;box-shadow:0 0 2px #000}
+.pblk{position:absolute;white-space:pre;color:#3cff5a;font:600 12px/15px "JetBrains Mono",monospace;-webkit-text-stroke:3px #000;paint-order:stroke fill;padding:0 3px}
 /* Radar-scope style data block: callsign, then altitude (hundreds of ft) and type, joined to the plane by a leader line. */
 .pdb{position:absolute;left:calc(var(--s)/2);bottom:calc(var(--s)/2);pointer-events:none}
 .pdb i{position:absolute;left:0;bottom:0;width:22px;height:2px;background:#3cff5a;transform-origin:0 50%;transform:rotate(-45deg);box-shadow:0 0 2px #000}
@@ -613,7 +615,7 @@ const planes=(()=>{
   }
   async function poll(){
     clearTimeout(t);
-    if(!(on&&beta)){layer.clearLayers();byHex.clear();deselect();msg("");return}
+    if(!(on&&beta)){layer.clearLayers();byHex.clear();deselect();msg("");place();return}
     if(document.hidden){t=setTimeout(poll,8000);return}
     if(busy)return;busy=true;
     try{
@@ -628,8 +630,8 @@ const planes=(()=>{
         const call=(a.flight||a.r||a.hex||"").trim().toUpperCase();
         const altH=typeof a.alt_baro==="number"?String(Math.max(0,Math.round(a.alt_baro/100))).padStart(3,"0"):"";
         const blk=call+"\n"+[altH,(a.t||"").toUpperCase()].filter(Boolean).join(" ");
-        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${isHeli(a)?HELO:ICON}</div>${lbl?`<div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`:""}`;
-        acs.set(id,a);
+        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${isHeli(a)?HELO:ICON}</div>`;
+        acs.set(id,a);a._blk=blk;
         const tip=`${esc((a.flight||"").trim()||a.r||a.hex)}${a.t?" · "+esc(a.t):""}<br>${alt(a.alt_baro)}${a.gs!=null?" · "+Math.round(a.gs)+" kt":""}`;
         let m=byHex.get(id);
         const icon=L.divIcon({className:"",iconSize:[s,s],html});
@@ -639,6 +641,7 @@ const planes=(()=>{
       }
       for(const [id,m] of byHex)if(!seen.has(id)){layer.removeLayer(m);byHex.delete(id);if(id!==sel)acs.delete(id)}
       if(sel)showPlane(seen.has(sel));
+      place();
       msg(`${seen.size} aircraft in the air nearby.`);
     }catch(e){msg("Aircraft couldn't load: "+e.message)}
     busy=false;t=setTimeout(poll,8000);
@@ -684,15 +687,49 @@ const planes=(()=>{
     const a=acs.get(id),cs=a&&(a.flight||"").trim().toUpperCase();
     if(cs&&!routes.has(cs)){await routeOf(cs);if(sel===id)showPlane(byHex.has(id))}
   }
+  // Data blocks are placed like airport labels: try 8 spots around the plane
+  // at two leader lengths, skipping any that would cover a light, a label or
+  // another block. A block with no free spot is hidden until you zoom in.
+  const dbPane=map.createPane("planeTags");dbPane.style.zIndex=645;dbPane.style.pointerEvents="none";
+  const meas=document.createElement("canvas").getContext("2d");
+  map.on("zoomstart",()=>dbPane.style.display="none");
+  map.on("zoomend",()=>{place();dbPane.style.display=""});
+  function place(){
+    dbPane.innerHTML="";
+    if(!(on&&beta&&lbl)||!byHex.size)return;
+    meas.font='600 12px "JetBrains Mono",monospace';
+    const boxes=lblBoxes.slice(),s=map.getZoom()>=9?22:map.getZoom()>=7?18:14,H=30;
+    const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+    const pts=[];
+    for(const [id,m] of byHex){const a=acs.get(id);if(!a)continue;const p=map.latLngToLayerPoint(m.getLatLng());pts.push({a,p});boxes.push([p.x-s/2,p.y-s/2,p.x+s/2,p.y+s/2])}
+    pts.sort((u,v)=>(sel===v.a.hex)-(sel===u.a.hex)||u.p.y-v.p.y);
+    let html="";
+    for(const {a,p} of pts){
+      const lines=a._blk.split("\n"),W=Math.ceil(Math.max(...lines.map(l=>meas.measureText(l).width)))+6;
+      let done=false;
+      for(const ln of [20,38])for(const [dx,dy] of [[1,-1],[1,1],[-1,-1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]]){
+        if(done)break;
+        const n=Math.hypot(dx,dy),ex=p.x+dx/n*ln,ey=p.y+dy/n*ln; // leader end
+        const bx=dx>0?ex+2:dx<0?ex-W-2:ex-W/2,by=dy>0?ey+2:dy<0?ey-H-2:ey-H/2;
+        const b=[bx,by,bx+W,by+H];
+        if(hit(b))continue;
+        boxes.push(b);done=true;
+        const ang=Math.atan2(ey-p.y,ex-p.x)*180/Math.PI,len=Math.hypot(ex-p.x,ey-p.y)-s*0.35;
+        const sx=p.x+Math.cos(ang*Math.PI/180)*s*0.35,sy=p.y+Math.sin(ang*Math.PI/180)*s*0.35;
+        html+=`<i class="pldr" style="left:${sx.toFixed(1)}px;top:${sy.toFixed(1)}px;width:${len.toFixed(1)}px;transform:rotate(${ang.toFixed(1)}deg)"></i><b class="pblk" style="left:${Math.round(bx)}px;top:${Math.round(by)}px">${esc(a._blk)}</b>`;
+      }
+    }
+    dbPane.innerHTML=html;
+  }
   function deselect(){if(!sel)return;sel=null;routeLayer.clearLayers()}
   $("mPlaneLbl").checked=lbl;
-  $("mPlaneLbl").onchange=()=>{lbl=$("mPlaneLbl").checked;store.set("planeLabels",lbl?"1":"0");poll()};
+  $("mPlaneLbl").onchange=()=>{lbl=$("mPlaneLbl").checked;store.set("planeLabels",lbl?"1":"0");place()};
   $("mPlanes").checked=on;
   $("mPlanes").onchange=()=>{on=$("mPlanes").checked;store.set("planes",on?"1":"0");poll()};
   map.on("moveend",()=>{if(on&&beta){clearTimeout(t);t=setTimeout(poll,700)}});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&on&&beta)poll()});
   poll();
-  return {update:poll,deselect};
+  return {update:poll,deselect,place};
 })();
 window.planesRef=planes;
 $("mLbl").checked=showLabels;$("mWhole").checked=wholeChart;
@@ -705,13 +742,14 @@ map.on("zoomend",render);
 // that can't fit is hidden until you zoom in.
 const labelPane=map.createPane("labels");labelPane.style.zIndex=640;labelPane.style.pointerEvents="none";
 const lblMeas=document.createElement("canvas").getContext("2d");
+let lblBoxes=[]; // lights and airport labels, in map layer pixels; aircraft labels avoid them
 function placeLabels(){
   labelPane.innerHTML="";
-  if(!showLabels||!stations.length)return;
   lblMeas.font='700 12px "Inter Tight",sans-serif';
-  const r=size()/2,H=16,gap=3,boxes=[];
+  const r=size()/2,H=16,gap=3,boxes=[];lblBoxes=boxes;
   const pts=stations.map(m=>({m,p:map.latLngToLayerPoint([m.lat,m.lon]),t:dispId(m.icaoId)}));
   for(const q of pts)boxes.push([q.p.x-r,q.p.y-r,q.p.x+r,q.p.y+r]); // lights are obstacles
+  if(!showLabels||!stations.length){if(window.planesRef)planesRef.place();return}
   const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
   pts.sort((a,b)=>a.p.y-b.p.y||a.p.x-b.p.x);
   let html="";
@@ -725,6 +763,7 @@ function placeLabels(){
     }
   }
   labelPane.innerHTML=html;
+  if(window.planesRef)planesRef.place();
 }
 map.on("zoomstart",()=>labelPane.style.display="none");
 map.on("zoomend",()=>{placeLabels();labelPane.style.display=""});
