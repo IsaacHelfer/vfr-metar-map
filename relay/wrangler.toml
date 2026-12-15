@@ -1,0 +1,6 @@
+# Cloudflare Worker that relays live aircraft to the iPad/web version.
+# Cloudflare: Workers & Pages > Create application > import this repository,
+# with the root directory set to "relay".
+name = "metar-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
