@@ -247,6 +247,8 @@ function calcCat(m){
 function ageMin(m){const t=m.obsTime?m.obsTime*1000:Date.parse(m.reportTime);return (Date.now()-t)/60000}
 function catOf(m){if(ageMin(m)>STALE_MIN)return "N/A";const c=m.fltCat||calcCat(m);return COLOR[c]?c:"N/A"}
 
+// FAA ids with a digit (2G4, W29) get a "K" only in METAR reports; show them without it.
+const dispId=id=>/^K[A-Z0-9]{3}$/.test(id)&&/\d/.test(id)?id.slice(1):id;
 function size(){const z=map.getZoom();return Math.round(Math.max(12,Math.min(30,(z-4)*5)))}
 const isWindy=m=>!(ageMin(m)>STALE_MIN)&&((m.wspd||0)>=WINDY_KT||(m.wgst||0)>=WINDY_KT);
 const isTS=m=>!(ageMin(m)>STALE_MIN)&&/TS/.test(m.wxString||"");
@@ -261,8 +263,8 @@ function render(){
     const icon=L.divIcon({className:"",iconSize:[s,s],html:`<div class="${cls}" style="--c:${COLOR[c]};--s:${s}px"></div>`});
     const mk=L.marker([m.lat,m.lon],{icon,keyboard:false,riseOnHover:true});
     mk.on("click",e=>{L.DomEvent.stopPropagation(e);if(selected===m.icaoId&&$("detail").classList.contains("show")){selected=null;$("detail").classList.remove("show")}else{selected=m.icaoId;showDetail(m)}});
-    if(showLabels)mk.bindTooltip(m.icaoId,{permanent:true,direction:"right",offset:[s/2+2,0],className:"lbl"});
-    else mk.bindTooltip(m.icaoId+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
+    if(showLabels)mk.bindTooltip(dispId(m.icaoId),{permanent:true,direction:"right",offset:[s/2+2,0],className:"lbl"});
+    else mk.bindTooltip(dispId(m.icaoId)+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
     markers.addLayer(mk);
   }
   const led=(c,extra="")=>`<i class="led${c==="N/A"?" off":""}${extra}" style="--c:${COLOR[c]}"></i>`;
@@ -284,7 +286,7 @@ function showDetail(m){
   const c=catOf(m);
   const rows=[["Wind",fmtWind(m)],["Visibility",m.visib!=null?m.visib+" SM":"—"],["Clouds",fmtClouds(m)],["Weather",m.wxString||"—"],
     ["Temp / dew",m.temp!=null?`${m.temp}°C / ${m.dewp}°C`:"—"],["Altimeter",m.altim!=null?(m.altim*0.02953).toFixed(2)+" inHg":"—"],["Observed",fmtAge(m)]];
-  $("dbody").innerHTML=`<h2>${esc(m.icaoId)} <span class="badge" style="background:${COLOR[c]}">${esc(c==="N/A"?"Stale":c)}</span></h2>
+  $("dbody").innerHTML=`<h2>${esc(dispId(m.icaoId))} <span class="badge" style="background:${COLOR[c]}">${esc(c==="N/A"?"Stale":c)}</span></h2>
   <div class="nm">${esc(m.name||"")}</div><pre>${esc(m.rawOb||"")}</pre>
   <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
   $("detail").classList.add("show");
