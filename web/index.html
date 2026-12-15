@@ -449,7 +449,7 @@ async function refreshOffline(){
   const old=mine&&Date.now()-Date.parse(mine.date)>56*864e5;
   $("oDl").textContent=mine?(old?`Update ${STATES[state]}`:`Download ${STATES[state]} again`):`Download ${STATES[state]}`+(d.estimate?` (about ${MB(d.estimate.bytes)})`:"");
   $("oList").innerHTML=Object.values(saved).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<li><span>${esc(STATES[s.name]||s.name)} · ${MB(s.bytes)} · saved ${esc(new Date(s.date).toLocaleDateString())}</span><button data-del="${esc(s.name)}" title="Delete saved chart" aria-label="Delete ${esc(STATES[s.name]||s.name)} chart"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg></button></li>`).join("");
-  $("oUse").hidden=!mine;$("oUse").textContent=mine?`Using the saved ${STATES[state]} chart on this PC.`:"";
+  $("oUse").hidden=!mine;$("oUse").textContent=mine?"Using downloaded chart":"";
   const j=d.job,running=j&&!j.error&&j.done<j.total;
   // When a download finishes, redraw the chart so every piece now comes from the saved copy.
   if(oWasRunning&&!running&&j&&!j.error&&showSec)sec.redraw();
