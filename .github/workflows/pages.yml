@@ -39,7 +39,17 @@ jobs:
           # loads config.js by version so a cached copy is never reused.
           echo "{\"version\":\"$V\"}" > site/version.json
           sed -i "s|src=\"config.js\"|src=\"config.js?v=$V\"|" site/index.html
-          node scripts/web-data.mjs site/data/metar.json
+          # A code push only needs the new page, so reuse the weather that's
+          # already live when it's under 12 minutes old (saves ~2 minutes).
+          # Scheduled runs always fetch fresh weather.
+          if [ "${{ github.event_name }}" = "push" ] && mkdir -p site/data \
+             && curl -sf -m 20 "https://isaachelfer.github.io/vfr-metar-map/data/metar.json?t=$(date +%s)" -o site/data/metar.json \
+             && curl -sf -m 20 "https://isaachelfer.github.io/vfr-metar-map/data/hazards.json?t=$(date +%s)" -o site/data/hazards.json \
+             && node -e 'const t=Date.parse(require("./site/data/metar.json").t);process.exit(Date.now()-t<12*60e3?0:1)'; then
+            echo "Reusing live weather data"
+          else
+            node scripts/web-data.mjs site/data/metar.json
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
