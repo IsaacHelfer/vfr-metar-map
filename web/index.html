@@ -200,6 +200,16 @@ const maskR=L.svg({pane:"mask",padding:3});
 const markers=L.layerGroup().addTo(map);
 let stations=[],lastOk=null,timer=null,selected=null;
 
+// Airport reference points (where the chart draws each airport symbol),
+// keyed by ICAO id. METAR coordinates are the weather sensor, which can sit
+// a few hundred feet off, so lights are placed on the reference point.
+let ARP={};
+async function loadARP(){try{ARP=await (await fetch("airports.json")).json()}catch(e){ARP={}}}
+function placeOnARP(m){
+  const a=ARP[m.icaoId];if(!a)return;
+  const d=Math.hypot(a[0]-m.lat,(a[1]-m.lon)*Math.cos(m.lat*Math.PI/180));
+  if(d<0.05){m.lat=a[0];m.lon=a[1]} // ignore matches more than ~5 km away
+}
 async function loadGeo(){
   try{const r=await fetch("states.geojson");geo=await r.json();}catch(e){geo=null}
 }
@@ -292,6 +302,7 @@ async function load(fit){
     const latest={};
     for(const m of Array.isArray(data)?data:[]){
       if(m.lat==null||m.lon==null||!m.icaoId)continue;
+      placeOnARP(m);
       const p=latest[m.icaoId];
       if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
     }
@@ -374,7 +385,7 @@ uIns.onclick=async()=>{
 fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 
-(async()=>{await loadGeo();drawState(true);load(true)})();
+(async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);load(true)})();
 }
 </script>
 </body>
