@@ -597,6 +597,10 @@ const planes=(()=>{
   const acs=new Map(),routes=new Map();let sel=null,routeLine=null;
   const routeLayer=L.layerGroup().addTo(map);
   const ICON='<svg viewBox="0 0 24 24"><path fill="#ffd84a" stroke="#000" stroke-width="1" d="M12 1.5c.9 0 1.5.9 1.5 2v6l8 4.5v2.2l-8-2.4v5l2.3 1.7V22L12 21l-3.8 1v-1.5l2.3-1.7v-5l-8 2.4V14l8-4.5v-6c0-1.1.6-2 1.5-2z"/></svg>';
+  // Helicopters: ADS-B emitter category A7 (rotorcraft), or a known helicopter type code.
+  const HELO='<svg viewBox="0 0 24 24"><g stroke="#000" stroke-width="1"><path fill="#ffd84a" d="M11 14.5h2l-.4 7h1.9v1.2h-5v-1.2h1.9z"/><ellipse fill="#ffd84a" cx="12" cy="10" rx="3" ry="4.6"/></g><g stroke="#000" stroke-width="3.2" stroke-linecap="round"><path d="M3.5 3.5l17 13M20.5 3.5l-17 13"/></g><g stroke="#ffd84a" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l17 13M20.5 3.5l-17 13"/></g><circle cx="12" cy="10" r="1.3" fill="#000"/></svg>';
+  const HELI_TYPES=new Set("R22 R44 R66 EC20 EC25 EC30 EC35 EC45 EC55 EC75 H135 H145 H160 H175 AS32 AS50 AS55 AS65 AS3B B06 B06T B205 B212 B214 B222 B230 B407 B412 B427 B429 B430 B47G B47J B505 B525 BK17 A109 A119 A129 A139 A149 A169 A189 AW09 S55 S58 S61 S64 S70 S76 S92 H47 CH47 H53 H53S H60 H64 UH1 UH1Y MI8 MI17 MI24 MI26 EH10 NH90 EN28 EN48 H269 H500 MD60 MD52 KMAX K126 GAZL ALO2 ALO3 LYNX PUMA SUPU TIGR V22 CABR GYRO".split(" "));
+  const isHeli=a=>a.category==="A7"||HELI_TYPES.has((a.t||"").toUpperCase());
   const msg=x=>{$("pMsg").hidden=!x;$("pMsg").textContent=x||""};
   const alt=a=>a==="ground"?"GND":a==null?"":a>=18000?"FL"+String(Math.round(a/100)).padStart(3,"0"):Math.round(a/100)*100+" ft";
   async function feed(lat,lon,dist){
@@ -624,7 +628,7 @@ const planes=(()=>{
         const call=(a.flight||a.r||a.hex||"").trim().toUpperCase();
         const altH=typeof a.alt_baro==="number"?String(Math.max(0,Math.round(a.alt_baro/100))).padStart(3,"0"):"";
         const blk=call+"\n"+[altH,(a.t||"").toUpperCase()].filter(Boolean).join(" ");
-        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${ICON}</div>${lbl?`<div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`:""}`;
+        const html=`<div class="plane" style="--s:${s}px;--r:${a.track||0}deg">${isHeli(a)?HELO:ICON}</div>${lbl?`<div class="pdb" style="--s:${s}px"><i></i><b>${esc(blk)}</b></div>`:""}`;
         acs.set(id,a);
         const tip=`${esc((a.flight||"").trim()||a.r||a.hex)}${a.t?" · "+esc(a.t):""}<br>${alt(a.alt_baro)}${a.gs!=null?" · "+Math.round(a.gs)+" kt":""}`;
         let m=byHex.get(id);
