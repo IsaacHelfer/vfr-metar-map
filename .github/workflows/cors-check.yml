@@ -7,7 +7,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          u="https://metar-relay.ikelberger30.workers.dev/?lat=39.2&lon=-76.7&dist=40"
-          curl -s -m 20 -D - -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u" | grep -iE "^HTTP|access-control|content-type"
-          head -c 400 /tmp/b; echo
-          python3 -c "import json;print('aircraft:',len(json.load(open('/tmp/b'))['ac']))" || true
+          set +e
+          for u in "https://metar-relay.ikelberger30.workers.dev/" "https://metar-relay.ikelberger30.workers.dev/?lat=39.2&lon=-76.7&dist=40"; do
+            echo "=== $u"
+            curl -sS -m 30 -D - -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"; echo "curl exit $?"
+            head -c 400 /tmp/b; echo
+          done
