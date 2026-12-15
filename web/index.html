@@ -191,7 +191,42 @@ inp.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==inp)
 
 const map=L.map("map",{zoomControl:false,doubleClickZoom:false,tapHold:false,zoomSnap:0.25,attributionControl:true,worldCopyJump:true}).setView([39,-77],7);
 const dark=L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:14,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
-const sec=L.tileLayer("https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/{z}/{y}/{x}",{minZoom:5.5,minNativeZoom:8,maxNativeZoom:12,maxZoom:14,opacity:1,attribution:"Sectional charts: FAA"});
+// Sectional tiles only exist at zoom 8-12. Each map tile is drawn on a canvas
+// from sharper source tiles (more of them when zoomed out or on a high-DPI
+// screen) and shrunk in halving steps, which keeps chart detail crisp instead
+// of letting the browser squash a big tile in one blurry step.
+const SEC_URL="https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/";
+const SharpTiles=L.GridLayer.extend({
+  createTile(c,done){
+    const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
+    const S=Math.round(256*dpr);
+    const sz=Math.max(8,Math.min(12,c.z+Math.ceil(Math.log2(dpr))));
+    const n=2**(sz-c.z);
+    const tile=document.createElement("canvas");tile.width=tile.height=S;
+    const big=document.createElement("canvas");big.width=big.height=256*n;
+    const bctx=big.getContext("2d");
+    let left=n*n,drew=false;
+    const finish=()=>{
+      if(--left>0)return;
+      if(!drew){done(null,tile);return}
+      let src=big,w=big.width;
+      while(w/2>=S){ // halve until one step from the target size
+        const h=document.createElement("canvas");h.width=h.height=w/2;
+        const x=h.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(src,0,0,w/2,w/2);src=h;w/=2;
+      }
+      const t=tile.getContext("2d");t.imageSmoothingQuality="high";t.drawImage(src,0,0,S,S);
+      done(null,tile);
+    };
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+      const img=new Image();
+      img.onload=()=>{bctx.drawImage(img,i*256,j*256);drew=true;finish()};
+      img.onerror=finish;
+      img.src=`${SEC_URL}${sz}/${c.y*n+j}/${c.x*n+i}`;
+    }
+    return tile;
+  }
+});
+const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,maxZoom:14,attribution:"Sectional charts: FAA"});
 if(showSec)sec.addTo(map);
 $("bSec").classList.toggle("on",showSec);
 

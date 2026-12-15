@@ -138,7 +138,12 @@ func main() {
 	loadSettings()
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	files := http.FileServer(http.FS(sub))
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Always revalidate so an updated app never shows an old cached page.
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 	mux.HandleFunc("/api/metar", metarHandler)
 	mux.HandleFunc("/api/update/check", updateCheckHandler)
 	mux.HandleFunc("/api/update/install", updateInstallHandler)
