@@ -50,6 +50,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 button{font:600 14px "Inter Tight",sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px}
 button:hover{background:rgba(255,255,255,.16)}
 button.on{background:#fff;color:#111}
+#appver{position:absolute;z-index:1000;right:10px;bottom:24px;font-size:13px;color:var(--dim);pointer-events:none;text-shadow:0 0 3px #000}
 #status{position:absolute;z-index:1000;left:16px;bottom:16px;font-size:14px}
 #status .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-right:6px}
 #status.err .dot{background:var(--ifr)}
@@ -127,6 +128,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
     <div class="clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
   </div>
 </div>
+<div id="appver"></div>
 <div id="status" class="card"><span class="dot"></span><span id="st">Starting…</span></div>
 <div id="settings" role="dialog" aria-label="Settings"><div class="card">
   <button class="x" id="sx">Close</button>
@@ -465,7 +467,7 @@ uIns.onclick=async()=>{
     uMsg.textContent="Installing. Approve the Windows prompt; the map will close and reopen on the new version.";
   }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false}
 };
-fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
+fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 
 (async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);load(true)})();
