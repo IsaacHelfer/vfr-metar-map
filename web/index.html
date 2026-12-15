@@ -89,12 +89,18 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings p{margin:6px 0;color:var(--dim)}
 #settings .ver{font:600 22px "JetBrains Mono",monospace;color:var(--ink)}
 #settings label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
-#settings input[type=checkbox]{width:20px;height:20px}
+#settings input[type=checkbox],#settings input[type=radio]{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:22px;height:22px;background:#0d1114;border:2px solid #4a535c;border-radius:6px;cursor:pointer;display:inline-grid;place-content:center;transition:background .12s,border-color .12s}
+#settings input[type=radio]{border-radius:50%}
+#settings input:hover{border-color:#8a95a1}
+#settings input[type=checkbox]:checked{background:var(--vfr);border-color:var(--vfr)}
+#settings input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+#settings input[type=radio]:checked{border-color:var(--vfr)}
+#settings input[type=radio]:checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--vfr)}
+#settings input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
 #settings .seg{display:flex;gap:18px}
-#settings input[type=radio]{width:20px;height:20px}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
 button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
@@ -141,7 +147,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p id="dMsg">Used every time the app opens.</p>
   </section>
   <section data-t="updates" role="tabpanel">
-  <p>Installed version <span class="ver" id="uVer">…</span></p>
+  <p>Installed version: <span class="ver" id="uVer">…</span></p>
   <p id="uMsg">Not checked yet.</p>
   <pre id="uNotes" hidden></pre>
   <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Also check when the app starts</label></div>
