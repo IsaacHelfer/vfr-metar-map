@@ -197,10 +197,11 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   </div>
   <section data-t="map" role="tabpanel">
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
+  <label><input type="checkbox" id="mDark"> Dark map (night mode)</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
   <label><input type="checkbox" id="mLoc"> Show my location</label>
   <label><input type="checkbox" id="mAsp"> Highlight airspace</label>
-  <div id="aspOpts" class="aspopts"><label><input type="checkbox" data-asp="B"> Class B</label><label><input type="checkbox" data-asp="C"> Class C</label><label><input type="checkbox" data-asp="D"> Class D</label><label><input type="checkbox" data-asp="E"> Class E</label><label><input type="checkbox" data-asp="S"> Special use</label></div>
+  <div id="aspOpts" class="aspopts"><label class="sel" for="mAspOp" style="flex-basis:100%">Strength: <input type="range" id="mAspOp" min="0" max="100" step="5"> <span id="mAspPct"></span></label><label><input type="checkbox" data-asp="B"> Class B</label><label><input type="checkbox" data-asp="C"> Class C</label><label><input type="checkbox" data-asp="D"> Class D</label><label><input type="checkbox" data-asp="E"> Class E</label><label><input type="checkbox" data-asp="S"> Special use</label></div>
   <p id="aspMsg" class="ouse" hidden></p>
   <p id="locMsg" class="ouse" hidden></p>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
@@ -210,17 +211,15 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
   <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
   <ul id="oList" class="olist"></ul></div>
-  <h3>Beta</h3>
-  <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
-  <p>Try features that are still being worked on.</p>
-  <div id="betaOpts">
+  <h3>Map view</h3>
   <label><input type="checkbox" id="mArea"> Map view</label>
   <p>Shows every airport in the area on screen instead of one state. Picking a state turns it off.</p>
+  <h3>Live aircraft</h3>
   <label><input type="checkbox" id="mPlanes"> Show live aircraft (ADS-B)</label>
   <label><input type="checkbox" id="mPlaneLbl"> Show aircraft labels</label>
   <p>Aircraft from adsb.fi (adsb.lol as backup), updated about every 8 seconds. Tap a plane for its departure and arrival airports (from adsbdb.com, mostly airline flights). Free for personal use.</p>
   <p id="pMsg" class="ouse" hidden></p>
-  <label><input type="checkbox" id="mDark"> Dark map (night mode)</label>
+  <h3>Weather</h3>
   <label><input type="checkbox" id="mWx"> Weather radar overlay</label>
   <label class="sel" for="mWxOp">Radar strength: <input type="range" id="mWxOp" min="0" max="100" step="5"> <span id="mWxPct"></span></label>
   <p>Radar is the US NEXRAD composite from Iowa State Mesonet, refreshed every 5 minutes.</p>
@@ -228,6 +227,11 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p class="hzkey"><span style="--c:#ff3b3b">Convective</span><span style="--c:#ffa51f">Turbulence</span><span style="--c:#3fd5ff">Icing</span><span style="--c:#8f7dff">IFR</span><span style="--c:#c9925a">Mountain obscuration</span><span style="--c:#bdbdbd">Wind / LLWS</span></p>
   <p>Solid lines are SIGMETs, dashed lines are G-AIRMETs, from aviationweather.gov. Tap an area for details.</p>
   <p id="hzMsg" class="ouse" hidden></p>
+  <h3>Beta</h3>
+  <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
+  <p>Try features that are still being worked on.</p>
+  <div id="betaOpts">
+  <p class="ouse">No beta features right now.</p>
   </div>
   </section>
   <section data-t="display" role="tabpanel">
@@ -235,7 +239,6 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p id="dMsg">Used every time the app opens.</p>
   </section>
   <section data-t="about" role="tabpanel">
-  <p>VFR METAR Map shows live airport weather over the FAA VFR sectional chart.</p>
   <h3>Updates</h3>
   <div id="deskUpd">
   <p>Installed version: <span class="ver" id="uVer">…</span></p>
@@ -261,7 +264,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 <script>
 {
 const STATES={AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",PR:"Puerto Rico"};
-// "Map view" (beta): show every airport in the visible area instead of one
+// "Map view": show every airport in the visible area instead of one
 // state. Kept self-contained (search for AREA) so it is easy to change or remove.
 const AREA="AREA";STATES[AREA]="Map view";
 const CATS=[["VFR","--vfr"],["MVFR","--mvfr"],["IFR","--ifr"],["LIFR","--lifr"],["N/A","--na"]];
@@ -293,7 +296,6 @@ const inp=$("state"),list=$("slist"),combo=$("combo");
 const BASE=Object.entries(STATES).filter(([k])=>k!==AREA).sort((a,b)=>a[1].localeCompare(b[1]));
 let beta=store.get("beta","0")==="1";
 const ALL=BASE; // Map view is a switch in Settings, not in this list
-if(state===AREA&&!beta)state=STATES[store.get("lastState","")]&&store.get("lastState")!==AREA?store.get("lastState"):"MD";
 if(state!==AREA)store.set("lastState",state);
 let hits=[],act=0,centerNext=false;
 function matches(q){
@@ -645,15 +647,15 @@ $("oDl").onclick=async()=>{const b=stateBBox();if(!b)return;
 $("oCancel").onclick=()=>fetch("/api/offline?state=cancel",{method:"DELETE"});
 $("oList").onclick=async e=>{const bt=e.target.closest("[data-del]");if(!bt)return;const k=bt.dataset.del;bt.disabled=true;await fetch("/api/offline?state="+encodeURIComponent(k),{method:"DELETE"});refreshOffline()};
 
-// BETA: dark chart and weather radar overlay. Self-contained: remove this
+// Dark chart and weather radar overlay. Self-contained: remove this
 // block and #mDark/#mWx/#mWxOp to drop them.
 const wx=(()=>{
   const pane=map.createPane("radar");pane.style.zIndex=300;pane.style.pointerEvents="none"; // under the state mask
-  let dark=store.get("darkMap","0")==="1",on=store.get("radar","0")==="1",op=+store.get("radarOp","70"),layer=null,timer=null;
+  let dark=store.get("darkMap","0")==="1",on=store.get("radar","0")==="1",op=+store.get("radarOp","50"),layer=null,timer=null;
   const url=()=>"https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t="+Math.floor(Date.now()/300000);
   function update(){
-    const c=sec.getContainer&&sec.getContainer();if(c)c.classList.toggle("darkmap",beta&&dark);
-    const want=beta&&on;
+    const c=sec.getContainer&&sec.getContainer();if(c)c.classList.toggle("darkmap",dark);
+    const want=on;
     if(want&&!layer){layer=L.tileLayer(url(),{pane:"radar",opacity:op/100,maxNativeZoom:9,maxZoom:14,updateWhenZooming:false,attribution:"Radar: Iowa State Mesonet"}).addTo(map);
       timer=setInterval(()=>layer&&layer.setUrl(url()),300000)}
     if(!want&&layer){map.removeLayer(layer);layer=null;clearInterval(timer)}
@@ -666,7 +668,7 @@ const wx=(()=>{
   return {update};
 })();
 
-// BETA: AIRMET/SIGMET overlay (SIGMETs and current G-AIRMET areas). Self-contained:
+// AIRMET/SIGMET overlay (SIGMETs and current G-AIRMET areas). Self-contained:
 // remove this block and #mHz to drop it.
 const hz=(()=>{
   const pane=map.createPane("hazards");pane.style.zIndex=340; // under the state mask, like the radar
@@ -692,7 +694,7 @@ const hz=(()=>{
     areas.push({ll,sig:!!o.sig,c:o.c,html});
   }
   map.on("click",e=>{
-    if(!(beta&&on)||!areas.length)return;
+    if(!(on)||!areas.length)return;
     const {lat,lng}=e.latlng;
     if(!state||(state!==AREA&&!wholeChart&&!inState(lat,lng)))return; // area is hidden outside the state
     const hit=areas.filter(a=>inRings([a.ll],lat,lng)).sort((a,b)=>b.sig-a.sig);
@@ -702,10 +704,10 @@ const hz=(()=>{
   });
   async function refresh(){
     clearTimeout(timer);
-    if(!(beta&&on)){layer.clearLayers();areas=[];say("");return}
+    if(!(on)){layer.clearLayers();areas=[];say("");return}
     try{
       const [sig,gai]=await Promise.all([get("sigmet"),get("gairmet")]);
-      if(!(beta&&on))return;
+      if(!(on))return;
       layer.clearLayers();areas=[];let n=0;
       for(const g of gai){if(g.forecastHour!==0||g.geometryType!=="AREA"||SKIP[g.hazard])continue;
         const c=COL[g.hazard]||"#bdbdbd",lo=fl(g.base),hi=fl(g.top);
@@ -733,7 +735,7 @@ const airsp=(()=>{
   let on=store.get("airspace","0")==="1",cls;
   try{cls=JSON.parse(store.get("airspaceCls","null"))}catch(e){}
   if(!cls||typeof cls!=="object")cls={B:1,C:1,D:1,E:1,S:1};
-  let box=null,data={cls:[],sua:[]},seq=0,mt=null;
+  let box=null,data={cls:[],sua:[]},seq=0,mt=null,k=+store.get("airspaceOp","75")/100;
   const say=(t,err)=>{$("aspMsg").hidden=!t;$("aspMsg").textContent=t||"";$("aspMsg").classList.toggle("err",!!err)};
   function style(p,sua){
     // Special use, as on the chart: prohibited, restricted, warning and alert
@@ -752,9 +754,9 @@ const airsp=(()=>{
     for(const [list,sua] of [[data.cls,0],[data.sua,1]])for(const f of list){
       const st=style(f.properties||{},sua);if(!st||!cls[st.k])continue;
       const gj={type:"Feature",geometry:f.geometry};
-      if(!st.noHalo)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w+6,opacity:.28,fill:false}}).addTo(layer); // glow
-      if(st.hatch)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:8,opacity:.85,dashArray:"1.5 4",lineCap:"butt",fill:false}}).addTo(layer); // hatch marks
-      L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w,opacity:st.op||1,dashArray:st.dash||null,fill:false}}).addTo(layer);
+      if(!st.noHalo)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w+6,opacity:.28*k,fill:false}}).addTo(layer); // glow
+      if(st.hatch)L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:8,opacity:.85*k,dashArray:"1.5 4",lineCap:"butt",fill:false}}).addTo(layer); // hatch marks
+      L.geoJSON(gj,{pane:"airspace",interactive:false,style:{color:st.c,weight:st.w,opacity:(st.op||1)*k,dashArray:st.dash||null,fill:false}}).addTo(layer);
     }
   }
   async function query(svc,b,fields){
@@ -791,6 +793,8 @@ const airsp=(()=>{
   for(const el of document.querySelectorAll("[data-asp]")){el.checked=!!cls[el.dataset.asp];
     el.onchange=()=>{cls[el.dataset.asp]=el.checked?1:0;store.set("airspaceCls",JSON.stringify(cls));draw()}}
   $("aspOpts").hidden=!on;
+  $("mAspOp").value=Math.round(k*100);$("mAspPct").textContent=Math.round(k*100)+"%";
+  $("mAspOp").oninput=()=>{const v=+$("mAspOp").value;k=v/100;$("mAspPct").textContent=v+"%";store.set("airspaceOp",String(v));clearTimeout(mt);mt=setTimeout(draw,120)};
   return {update};
 })();
 window.airspRef=airsp;
@@ -841,10 +845,9 @@ $("mArea").checked=state===AREA;
 $("mArea").onchange=()=>{if($("mArea").checked)setState(AREA);else{const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD")}refreshOffline()};
 $("mBeta").checked=beta;
 $("betaOpts").hidden=!beta;
-$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");$("betaOpts").hidden=!beta;planes.update();wx.update();hz.update();
-  if(!beta&&state===AREA){const l=store.get("lastState","MD");setState(STATES[l]&&l!==AREA?l:"MD");refreshOffline()}};
+$("mBeta").onchange=()=>{beta=$("mBeta").checked;store.set("beta",beta?"1":"0");$("betaOpts").hidden=!beta}; // nothing is in beta right now
 
-// ---- Live aircraft (beta) ----
+// ---- Live aircraft ----
 // Plane icons pointed along their track, yellow callsign and altitude beside
 // them. Polls about every 8 s for a circle covering the view (feeds allow up
 // to 250 nm). Self-contained: remove this block and #mPlanes to drop it.
@@ -886,7 +889,7 @@ const planes=(()=>{
   }
   async function poll(){
     clearTimeout(t);
-    if(!(on&&beta)){layer.clearLayers();byHex.clear();deselect();msg("");place();return}
+    if(!on){layer.clearLayers();byHex.clear();deselect();msg("");place();return}
     if(document.hidden){t=setTimeout(poll,8000);return}
     if(busy)return;busy=true;
     try{
@@ -981,7 +984,7 @@ const planes=(()=>{
   map.on("zoomend",()=>{place();dbPane.style.display=""});
   function place(){
     dbPane.innerHTML="";
-    if(!(on&&beta&&lbl)||!byHex.size)return;
+    if(!(on&&lbl)||!byHex.size)return;
     meas.font='600 12px "JetBrains Mono",monospace';
     const small=innerWidth<=1300,fs=small?11:12,lh=small?13:15;
     meas.font=`600 ${fs}px "JetBrains Mono",monospace`;
@@ -1016,8 +1019,8 @@ const planes=(()=>{
   $("mPlanes").onchange=()=>{on=$("mPlanes").checked;store.set("planes",on?"1":"0");
     $("mPlaneLbl").disabled=!on;if(!on&&lbl){lbl=false;$("mPlaneLbl").checked=false;store.set("planeLabels","0");place()} // labels go off with the aircraft
     poll()};
-  map.on("moveend",()=>{if(on&&beta){clearTimeout(t);t=setTimeout(poll,700)}});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&on&&beta)poll()});
+  map.on("moveend",()=>{if(on){clearTimeout(t);t=setTimeout(poll,700)}});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&on)poll()});
   poll();
   return {update:poll,deselect,place};
 })();
@@ -1148,7 +1151,7 @@ uIns.onclick=async()=>{
 };
 if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
   // No Display/Updates tabs, offline downloads or exit button on the web: the
-  // browser handles those. Map settings and beta options still apply.
+  // browser handles those. Map settings still apply.
   for(const el of document.querySelectorAll('[data-t="display"],#deskUpd,#offSec,#bQuit'))el.style.display="none";
   // Home-screen web apps hold on to old copies, so check for a new version on
   // load, when the app comes back to the front, and every minute, and
