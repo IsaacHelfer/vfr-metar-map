@@ -14,7 +14,10 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#101418}
-.bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;pointer-events:none}
+.bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
+.bar>.title{justify-self:start}.bar>.counts{justify-self:center}
+.bar>.tools{justify-self:end}
+@media (max-width:1180px){.bar{display:flex;flex-wrap:wrap}.bar>.tools{margin-left:auto}}
 .card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
 .title{display:flex;align-items:center;gap:14px}
 .combo{position:relative}
@@ -29,7 +32,7 @@ background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gr
 .combo li.none{color:var(--dim);cursor:default}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .sub{color:var(--dim);font-size:14px}
-.clock{margin-left:auto;text-align:right}
+.clock{text-align:right;border-left:1px solid var(--line);padding-left:14px;margin-left:6px}
 .clock b{font:600 clamp(22px,2.2vw,32px)/1 "JetBrains Mono",monospace;display:block}
 .counts{display:flex;gap:18px;align-items:center}
 .cnt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:clamp(16px,1.4vw,22px)}
@@ -71,6 +74,10 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings .card{width:min(520px,100%);max-height:100%;overflow:auto;position:relative}
 #settings h2{margin:0 0 12px;font-size:26px}
 #settings h3{margin:16px 0 6px;font-size:18px}
+#settings .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}
+#settings .tabs button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--dim);font-size:16px;padding:8px 14px;min-height:44px}
+#settings .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:#fff}
+#settings section{min-height:150px}#settings section[hidden]{display:none}
 #settings p{margin:6px 0;color:var(--dim)}
 #settings .ver{font:600 22px "JetBrains Mono",monospace;color:var(--ink)}
 #settings label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
@@ -104,28 +111,34 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
     <button id="bSec" class="on" title="Sectional chart background">Sectional</button>
     <button id="bRef" class="ico" title="Refresh now" aria-label="Refresh now"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button id="bSet" class="ico" title="Settings (Ctrl+,)" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <div class="clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
   </div>
-  <div class="card clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
 </div>
 <div id="status" class="card"><span class="dot"></span><span id="st">Starting…</span></div>
 <div id="settings" role="dialog" aria-label="Settings"><div class="card">
   <button class="x" id="sx">Close</button>
   <h2>Settings</h2>
-  <h3>Map settings</h3>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="map">Map</button><button role="tab" data-t="display">Display</button><button role="tab" data-t="updates">Updates</button>
+  </div>
+  <section data-t="map" role="tabpanel">
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
-  <label><input type="checkbox" id="mWhole"> Display whole sectional (not just the chosen state)</label>
-  <h3>Display</h3>
+  <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
+  </section>
+  <section data-t="display" role="tabpanel">
   <div class="seg" role="radiogroup" aria-label="Display mode">
     <label><input type="radio" name="disp" value="fullscreen"> Full screen</label>
     <label><input type="radio" name="disp" value="windowed"> Windowed</label>
   </div>
   <p id="dMsg">Used every time the app opens.</p>
-  <h3>Updates</h3>
+  </section>
+  <section data-t="updates" role="tabpanel">
   <p>Installed version <span class="ver" id="uVer">…</span></p>
   <p id="uMsg">Not checked yet.</p>
   <pre id="uNotes" hidden></pre>
   <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Also check when the app starts</label></div>
   <div class="row"><button id="uInstall" class="primary" hidden>Install update</button></div>
+  </section>
 </div></div>
 <div id="detail" class="card"><button class="x" id="dx" aria-label="Close">Close</button><div id="dbody"></div></div>
 
@@ -265,7 +278,7 @@ function drawState(fit){
   const world=[[89,-360],[89,360],[-89,360],[-89,-360]];
   maskLayer=L.polygon([world,...rings],{pane:"mask",renderer:maskR,stroke:false,fillColor:"#101418",fillOpacity:1,interactive:false});
   if(!wholeChart)maskLayer.addTo(map);
-  outline=L.polygon(rings,{pane:"mask",renderer:maskR,color:"#ffffff",weight:2.5,opacity:.9,fill:false,interactive:false}).addTo(map);
+  outline=L.polygon(rings,{pane:"mask",renderer:maskR,color:wholeChart?"#000000":"#ffffff",weight:wholeChart?6:2.5,opacity:wholeChart?1:.9,fill:false,interactive:false}).addTo(map);
   // Only fetch chart tiles that can show inside the state.
   const bb=outline.getBounds().pad(0.05);
   sec.options.bounds=dark.options.bounds=wholeChart?undefined:bb;sec.redraw();dark.redraw();
@@ -395,9 +408,14 @@ const uMsg=$("uMsg"),uIns=$("uInstall"),uNotes=$("uNotes"),uAuto=$("uAuto");
 uAuto.checked=store.get("autoUpdate","1")==="1";
 uAuto.onchange=()=>store.set("autoUpdate",uAuto.checked?"1":"0");
 const openSet=()=>$("settings").classList.add("show"),closeSet=()=>$("settings").classList.remove("show");
-$("bSet").onclick=openSet;$("sx").onclick=closeSet;
+$("bSet").onclick=openSet;
+// Settings tabs (last one used is remembered)
+const tabs=[...document.querySelectorAll("#settings .tabs button")],panes=[...document.querySelectorAll("#settings section")];
+function showTab(t){for(const b of tabs)b.setAttribute("aria-selected",b.dataset.t===t);for(const p of panes)p.hidden=p.dataset.t!==t;store.set("setTab",t)}
+for(const b of tabs)b.onclick=()=>showTab(b.dataset.t);
+showTab(store.get("setTab","map"));$("sx").onclick=closeSet;
 $("settings").addEventListener("mousedown",e=>{if(e.target.id==="settings")closeSet()});
-addEventListener("keydown",e=>{if(e.ctrlKey&&e.key===","){e.preventDefault();openSet()}if(e.key==="Escape")closeSet()});
+addEventListener("keydown",e=>{if(e.key==="F11"&&window.appToggleFullscreen){e.preventDefault();window.appToggleFullscreen()}if(e.ctrlKey&&e.key===","){e.preventDefault();openSet()}if(e.key==="Escape")closeSet()});
 async function checkUpd(quiet){
   if(!quiet)uMsg.textContent="Checking…";
   try{
@@ -417,7 +435,8 @@ const radios=[...document.querySelectorAll('input[name=disp]')];
 fetch("/api/settings").then(r=>r.json()).then(s=>{for(const r of radios)r.checked=r.value===s.display}).catch(()=>{});
 for(const r of radios)r.onchange=async()=>{
   $("dMsg").textContent="Saving… the window will reopen in this mode.";
-  try{await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display:r.value})})}
+  try{await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display:r.value})});
+    if(window.appSetDisplay){await window.appSetDisplay(r.value);$("dMsg").textContent="Used every time the app opens."}}
   catch(e){$("dMsg").textContent="Couldn't save the setting."}
 };
 uIns.onclick=async()=>{

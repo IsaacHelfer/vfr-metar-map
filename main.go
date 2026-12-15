@@ -187,6 +187,13 @@ func main() {
 	if *windowed {
 		settings.Display = "windowed" // this launch only; not saved
 	}
+	// Prefer the app's own window (WebView2); fall back to an Edge app
+	// window if the WebView2 runtime is missing.
+	nativeWindow = true
+	if runWindow(url, *kiosk) {
+		os.Exit(0)
+	}
+	nativeWindow = false
 	launchBrowser()
 
 	// The page pings every 30 s; quit once it has been closed for a while.

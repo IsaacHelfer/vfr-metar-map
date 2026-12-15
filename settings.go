@@ -22,11 +22,12 @@ var (
 	setMu    sync.Mutex
 	settings = appSettings{Display: "fullscreen"}
 
-	browserMu   sync.Mutex
-	browserCmd  *exec.Cmd
-	browserPath string
-	appURL      string
-	kioskMode   bool
+	browserMu    sync.Mutex
+	browserCmd   *exec.Cmd
+	browserPath  string
+	appURL       string
+	kioskMode    bool
+	nativeWindow bool // true when running in the app's own WebView2 window
 )
 
 func settingsPath() string { return filepath.Join(dataDir(), "settings.json") }
@@ -65,7 +66,7 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if changed {
+		if changed && !nativeWindow {
 			// Reopen the window in the new mode once this response is sent.
 			go func() { time.Sleep(300 * time.Millisecond); relaunchBrowser() }()
 		}

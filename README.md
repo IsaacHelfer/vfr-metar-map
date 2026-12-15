@@ -6,7 +6,7 @@ A Windows app for a wall or desk monitor. Pick a US state and every airport ther
 
 ## How it works
 
-`VFR-METAR-Map.exe` is a small Go program. It serves the map page (`web/`, embedded in the exe) on `127.0.0.1:8765`, fetches METARs from aviationweather.gov for the page (their API doesn't allow browser cross-origin requests), and opens the page as a full-screen Microsoft Edge app window. Sectional tiles come from the FAA's ArcGIS tile service; state outlines are from `us-atlas`.
+`VFR-METAR-Map.exe` is a small Go program. It serves the map page (`web/`, embedded in the exe) on `127.0.0.1:8765`, fetches METARs from aviationweather.gov for the page (their API doesn't allow browser cross-origin requests), and shows it in its own window using WebView2 (the Edge engine built into Windows), falling back to an Edge app window if WebView2 is missing. Sectional tiles come from the FAA's ArcGIS tile service; state outlines are from `us-atlas`.
 
 ## Build (Linux)
 

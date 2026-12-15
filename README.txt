@@ -36,7 +36,8 @@ Properties > Target, add after the closing quote):
   -windowed      open in a window this time (Settings > Display sets the default)
   -kiosk         locked full screen with the buttons hidden (for a wall monitor)
 
-Needs Microsoft Edge (built into Windows 10/11) and an internet connection.
+Needs the Microsoft Edge WebView2 Runtime (built into Windows 10/11) and an
+internet connection.
 Windows may show "Windows protected your PC" the first time because the exe
 isn't code-signed: click "More info" then "Run anyway".
 
