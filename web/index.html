@@ -26,7 +26,7 @@ background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gr
 .combo input:focus{border-bottom-color:#fff}
 .combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:calc(var(--row)*10 + 14px);overflow:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding:6px;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000;--row:42px}
 .combo.open ul{display:block}
-.combo li{height:var(--row);padding:0 12px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:17px;scroll-snap-align:start}
+.combo li{height:var(--row);padding:0 12px;gap:8px;white-space:nowrap;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:17px;scroll-snap-align:start}
 .combo li small{color:var(--dim)}
 .combo li.act{background:#fff;color:#111}.combo li.act small{color:#555}
 .combo li.none{color:var(--dim);cursor:default}
@@ -184,7 +184,8 @@ function drawList(){
   list.scrollTop=Math.max(0,first)*R;
 }
 function openList(q){hits=matches(q);centerNext=!q;
-  list.style.top=(combo.closest(".card").getBoundingClientRect().bottom-combo.getBoundingClientRect().top+8)+"px";act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
+  const cr=combo.closest(".card").getBoundingClientRect(),br=combo.getBoundingClientRect();
+  list.style.top=(cr.bottom-br.top+8)+"px";list.style.left=(cr.left-br.left)+"px";list.style.width=cr.width+"px";act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
 function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state];fit()}
 function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
 // Size the box to its text so long names like "District of Columbia" fit.
