@@ -259,6 +259,21 @@ const map=L.map("map",{zoomControl:false,fadeAnimation:false,attributionControl:
 // screen) and shrunk in halving steps, which keeps chart detail crisp instead
 // of letting the browser squash a big tile in one blurry step.
 const SEC_URL="/tiles/"; // served by the app from its disk cache, fetched from the FAA when missing
+// Shrinks an image by halving its size step by step (each step averages
+// 2x2 pixels), so lines and text stay crisp instead of going grainy.
+const shrinkA=document.createElement("canvas"),shrinkB=document.createElement("canvas");
+function shrink(img,size){
+  let w=img.naturalWidth||256;
+  if(w<=size*2)return img;
+  let src=img,dst=shrinkA;
+  while(w>size*2){
+    const h=Math.ceil(w/2);dst.width=dst.height=h;
+    const c=dst.getContext("2d");c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";
+    c.drawImage(src,0,0,w,w,0,0,h,h);
+    src=dst;dst=dst===shrinkA?shrinkB:shrinkA;w=h;
+  }
+  return src; // the caller draws it at the final size (one last step of at most 2x)
+}
 const SharpTiles=L.GridLayer.extend({
   createTile(c,done){
     const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
@@ -269,20 +284,22 @@ const SharpTiles=L.GridLayer.extend({
     const n=2**(sz-c.z),part=S/n;
     const tile=document.createElement("canvas");tile.width=tile.height=S;
     const ctx=tile.getContext("2d");ctx.imageSmoothingQuality="high";
-    let left=n*n,shown=false;
-    // Each piece is drawn as soon as it arrives, so the chart fills in
-    // progressively; a piece that fails is retried twice before giving up.
+    let left=n*n;
+    // Pieces are drawn as they arrive, but the tile only reports itself
+    // finished once every piece is in. Until then the map keeps the previous
+    // zoom level's chart underneath, so fast zooming never shows black holes.
+    const settle=()=>{if(--left===0)done(null,tile)};
     const piece=(i,j,tries)=>{
       const img=new Image();
-      img.onload=()=>{ctx.drawImage(img,i*part,j*part,part,part);if(!shown){shown=true;done(null,tile)}if(--left===0&&!shown)done(null,tile)};
-      img.onerror=()=>{if(tries<2)setTimeout(()=>piece(i,j,tries+1),800*(tries+1));else if(--left===0&&!shown){shown=true;done(null,tile)}};
+      img.onload=()=>{ctx.drawImage(shrink(img,part),i*part,j*part,part,part);settle()};
+      img.onerror=()=>{if(tries<2)setTimeout(()=>piece(i,j,tries+1),800*(tries+1));else settle()};
       img.src=`${SEC_URL}${sz}/${c.y*n+j}/${c.x*n+i}`;
     };
     for(let i=0;i<n;i++)for(let j=0;j<n;j++)piece(i,j,0);
     return tile;
   }
 });
-const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,keepBuffer:6,updateWhenZooming:false,maxZoom:14,attribution:"Sectional charts: FAA"});
+const sec=new SharpTiles({minZoom:5.5,maxNativeZoom:12,keepBuffer:8,updateWhenZooming:false,updateInterval:150,maxZoom:14,attribution:"Sectional charts: FAA"});
 
 const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
 let geo=null,maskLayer=null,outline=null;
