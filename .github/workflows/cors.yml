@@ -5,6 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/6/18/24.png" "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/9/146/195.png" "https://api.rainviewer.com/public/weather-maps.json"; do
-            echo "== $u"; curl -s -o /tmp/o -D - -H "Origin: https://isaachelfer.github.io" "$u" | grep -i "^HTTP\|access-control\|content-type\|cache-control"; ls -la /tmp/o; done
-          curl -s https://api.rainviewer.com/public/weather-maps.json | head -c 600
+          for i in 1 2 3 4 5 6; do curl -s -m 30 -w "  [%{http_code} %{time_total}s]\n" -H "Origin: https://isaachelfer.github.io" "https://metar-relay.ikelberger30.workers.dev/?lat=39.0&lon=-76.8&dist=$((100+i))" | head -c 400; echo; sleep 2; done
+          echo "== direct from runner"
+          curl -s -m 20 -o /dev/null -w "adsb.fi %{http_code}\n" https://opendata.adsb.fi/api/v2/lat/39/lon/-76.8/dist/100
+          curl -s -m 20 -o /dev/null -w "adsb.lol %{http_code}\n" https://api.adsb.lol/v2/lat/39/lon/-76.8/dist/100
+          curl -s -m 20 -o /dev/null -w "adsb.one %{http_code}\n" https://api.adsb.one/v2/point/39/-76.8/100
+          curl -s -m 20 -o /dev/null -w "airplanes.live %{http_code}\n" https://api.airplanes.live/v2/point/39/-76.8/100
