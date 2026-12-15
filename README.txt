@@ -22,6 +22,7 @@ Controls
   Click an airport       raw METAR plus decoded wind, visibility, clouds; click it again to close
   Mouse wheel / drag     zoom and pan;  Home or Esc re-fits the state
   Settings (or Ctrl+,)   app version and updates
+  Double-click           does nothing (zoom with the mouse wheel)
   F11                    leave or enter full screen
   Alt+F4                 quit (the background helper exits a few minutes later)
 
@@ -31,7 +32,7 @@ locked full screen with the buttons hidden.
 Optional shortcut arguments (right-click the exe > Create shortcut >
 Properties > Target, add after the closing quote):
   -state VA      always open on Virginia
-  -windowed      open in a normal window
+  -windowed      open in a window this time (Settings > Display sets the default)
   -kiosk         locked full screen with the buttons hidden (for a wall monitor)
 
 Needs Microsoft Edge (built into Windows 10/11) and an internet connection.

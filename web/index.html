@@ -13,7 +13,7 @@
 --vfr:#1fbf4a;--mvfr:#2f6dff;--ifr:#ff2a2a;--lifr:#e81ee8;--na:#8a8f96}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
-#map{position:absolute;inset:0;background:#1a1f24}
+#map{position:absolute;inset:0;background:#101418}
 .bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;pointer-events:none}
 .card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
 .title{display:flex;align-items:center;gap:14px}
@@ -21,9 +21,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .combo input{font:700 clamp(22px,2.4vw,34px)/1.1 "Inter Tight",sans-serif;color:var(--ink);background:transparent;border:0;border-bottom:2px solid transparent;padding:2px 30px 2px 0;width:12ch;outline:none;
 background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 12px) 55%,calc(100% - 6px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 .combo input:focus{border-bottom-color:#fff}
-.combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:60vh;overflow:auto;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000}
+.combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:calc(var(--row)*10 + 14px);overflow:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding:6px;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000;--row:42px}
 .combo.open ul{display:block}
-.combo li{padding:9px 12px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;font-size:17px}
+.combo li{height:var(--row);padding:0 12px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:17px;scroll-snap-align:start}
 .combo li small{color:var(--dim)}
 .combo li.act{background:#fff;color:#111}.combo li.act small{color:#555}
 .combo li.none{color:var(--dim);cursor:default}
@@ -77,6 +77,8 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings input[type=checkbox]{width:20px;height:20px}
 #settings .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
+#settings .seg{display:flex;gap:18px}
+#settings input[type=radio]{width:20px;height:20px}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
 #bSet.badge::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
@@ -107,6 +109,12 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 <div id="settings" role="dialog" aria-label="Settings"><div class="card">
   <button class="x" id="sx">Close</button>
   <h2>Settings</h2>
+  <h3>Display</h3>
+  <div class="seg" role="radiogroup" aria-label="Display mode">
+    <label><input type="radio" name="disp" value="fullscreen"> Full screen</label>
+    <label><input type="radio" name="disp" value="windowed"> Windowed</label>
+  </div>
+  <p id="dMsg">Used every time the app opens.</p>
   <h3>Updates</h3>
   <p>Installed version <span class="ver" id="uVer">…</span></p>
   <p id="uMsg">Not checked yet.</p>
@@ -138,7 +146,7 @@ let showSec=store.get("sectional","1")==="1";
 // Type-to-search state picker: matches the name or the 2-letter code.
 const inp=$("state"),list=$("slist"),combo=$("combo");
 const ALL=Object.entries(STATES).sort((a,b)=>a[1].localeCompare(b[1]));
-let hits=[],act=0;
+let hits=[],act=0,centerNext=false;
 function matches(q){
   q=q.trim().toLowerCase();if(!q)return ALL;
   const code=ALL.filter(([k])=>k.toLowerCase()===q);
@@ -148,12 +156,23 @@ function matches(q){
 }
 function drawList(){
   list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}">${esc(v)}<small>${k}</small></li>`).join(""):`<li class="none">No match</li>`;
-  const a=list.children[act];if(a&&a.scrollIntoView)a.scrollIntoView({block:"nearest"});
+  // Show whole rows only: size the list to N rows and scroll in row steps.
+  const R=42,n=Math.max(3,Math.min(10,Math.floor((innerHeight-160)/R)));
+  list.style.maxHeight=(n*R+14)+"px";
+  let first=Math.round(list.scrollTop/R);
+  if(centerNext){first=act-Math.floor(n/2);centerNext=false}
+  else if(act<first)first=act;else if(act>=first+n)first=act-n+1;
+  list.scrollTop=Math.max(0,first)*R;
 }
-function openList(q){hits=matches(q);act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
-function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state]}
+function openList(q){hits=matches(q);centerNext=!q;act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
+function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state];fit()}
 function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
-inp.value=STATES[state];
+// Size the box to its text so long names like "District of Columbia" fit.
+const meas=document.createElement("canvas").getContext("2d");
+function fit(){meas.font=getComputedStyle(inp).font;inp.style.width=Math.ceil(Math.max(meas.measureText(inp.value||"Search").width,meas.measureText("Maryland").width)+36)+"px"}
+inp.addEventListener("input",fit);
+if(document.fonts)document.fonts.ready.then(fit);
+inp.value=STATES[state];fit();
 inp.addEventListener("focus",()=>{inp.select();openList("")});
 inp.addEventListener("input",()=>{act=0;openList(inp.value);act=0;drawList()});
 inp.addEventListener("keydown",e=>{
@@ -167,7 +186,7 @@ inp.addEventListener("keydown",e=>{
 list.addEventListener("mousedown",e=>{e.preventDefault();const li=e.target.closest("li[data-k]");if(li)pick(li.dataset.k)});
 inp.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==inp)closeList()},0));
 
-const map=L.map("map",{zoomControl:false,zoomSnap:0.25,attributionControl:true,worldCopyJump:true}).setView([39,-77],7);
+const map=L.map("map",{zoomControl:false,doubleClickZoom:false,tapHold:false,zoomSnap:0.25,attributionControl:true,worldCopyJump:true}).setView([39,-77],7);
 const dark=L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:14,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
 const sec=L.tileLayer("https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/{z}/{y}/{x}",{minZoom:5.5,minNativeZoom:8,maxNativeZoom:12,maxZoom:14,opacity:1,attribution:"Sectional charts: FAA"});
 if(showSec)sec.addTo(map);
@@ -175,6 +194,9 @@ $("bSec").classList.toggle("on",showSec);
 
 const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
 let geo=null,maskLayer=null,outline=null;
+// The mask is drawn far past the screen edges (padding 3 = 3 screens each way)
+// so zoom animations never reveal chart outside the state.
+const maskR=L.svg({pane:"mask",padding:3});
 const markers=L.layerGroup().addTo(map);
 let stations=[],lastOk=null,timer=null,selected=null;
 
@@ -189,8 +211,11 @@ function drawState(fit){
   if(!f)return false;
   const rings=ringsOf(f);
   const world=[[89,-360],[89,360],[-89,360],[-89,-360]];
-  maskLayer=L.polygon([world,...rings],{pane:"mask",stroke:false,fillColor:"#101418",fillOpacity:1,interactive:false}).addTo(map);
-  outline=L.polygon(rings,{pane:"mask",color:"#ffffff",weight:2.5,opacity:.9,fill:false,interactive:false}).addTo(map);
+  maskLayer=L.polygon([world,...rings],{pane:"mask",renderer:maskR,stroke:false,fillColor:"#101418",fillOpacity:1,interactive:false}).addTo(map);
+  outline=L.polygon(rings,{pane:"mask",renderer:maskR,color:"#ffffff",weight:2.5,opacity:.9,fill:false,interactive:false}).addTo(map);
+  // Only fetch chart tiles that can show inside the state.
+  const bb=outline.getBounds().pad(0.05);
+  sec.options.bounds=bb;dark.options.bounds=bb;sec.redraw();dark.redraw();
   if(fit)fitTo(outline.getBounds());
   return true;
 }
@@ -284,7 +309,7 @@ async function load(fit){
 function updStatus(){
   const err=$("status").classList.contains("err");
   const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"never";
-  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated ${t} · refreshes every 5 min · data: aviationweather.gov`;
+  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated ${t}`;
 }
 
 function tick(){
@@ -297,7 +322,7 @@ function tick(){
 setInterval(tick,1000);tick();
 setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
 
-function setState(k){state=k;inp.value=STATES[k];store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+function setState(k){state=k;inp.value=STATES[k];fit();store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
 $("bSec").onclick=()=>{showSec=!showSec;store.set("sectional",showSec?"1":"0");$("bSec").classList.toggle("on",showSec);showSec?sec.addTo(map):map.removeLayer(sec)};
 $("bLbl").onclick=()=>{showLabels=!showLabels;store.set("labels",showLabels?"1":"0");$("bLbl").classList.toggle("on",showLabels);render()};
 $("bLbl").classList.toggle("on",showLabels);
@@ -330,6 +355,14 @@ async function checkUpd(quiet){
   }catch(e){uMsg.textContent="Couldn't check for updates."}
 }
 $("uCheck").onclick=()=>checkUpd(false);
+// Settings > Display (saved by the app so it applies at launch)
+const radios=[...document.querySelectorAll('input[name=disp]')];
+fetch("/api/settings").then(r=>r.json()).then(s=>{for(const r of radios)r.checked=r.value===s.display}).catch(()=>{});
+for(const r of radios)r.onchange=async()=>{
+  $("dMsg").textContent="Saving… the window will reopen in this mode.";
+  try{await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display:r.value})})}
+  catch(e){$("dMsg").textContent="Couldn't save the setting."}
+};
 uIns.onclick=async()=>{
   uIns.disabled=true;uMsg.textContent="Downloading the update…";
   try{
@@ -338,6 +371,7 @@ uIns.onclick=async()=>{
     uMsg.textContent="Installing. Approve the Windows prompt; the map will close and reopen on the new version.";
   }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false}
 };
+fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
 
 (async()=>{await loadGeo();drawState(true);load(true)})();

@@ -16,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sync"
@@ -130,18 +129,20 @@ func dataDir() string {
 }
 
 func main() {
-	windowed := flag.Bool("windowed", false, "open in a normal window instead of full screen")
+	windowed := flag.Bool("windowed", false, "open in a window this time, whatever the Display setting says")
 	kiosk := flag.Bool("kiosk", false, "hide buttons and lock the window full screen (Alt+F4 to quit)")
 	state := flag.String("state", "", "two-letter state to show, e.g. MD")
 	noOpen := flag.Bool("server-only", false, "only run the local server; don't open a window")
 	flag.Parse()
 
+	loadSettings()
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(sub)))
 	mux.HandleFunc("/api/metar", metarHandler)
 	mux.HandleFunc("/api/update/check", updateCheckHandler)
 	mux.HandleFunc("/api/update/install", updateInstallHandler)
+	mux.HandleFunc("/api/settings", settingsHandler)
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		lastPing.Store(time.Now().Unix())
@@ -175,18 +176,13 @@ func main() {
 		select {}
 	}
 
-	if b := findBrowser(); b != "" {
-		args := []string{"--app=" + url, "--user-data-dir=" + filepath.Join(dataDir(), "browser"),
-			"--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
-		if *kiosk {
-			args = append(args, "--kiosk")
-		} else if !*windowed {
-			args = append(args, "--start-fullscreen")
-		}
-		exec.Command(b, args...).Start()
-	} else {
-		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	browserPath = findBrowser()
+	appURL = url
+	kioskMode = *kiosk
+	if *windowed {
+		settings.Display = "windowed" // this launch only; not saved
 	}
+	launchBrowser()
 
 	// The page pings every 30 s; quit once it has been closed for a while.
 	for {

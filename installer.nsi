@@ -5,7 +5,7 @@ Unicode true
 
 !define APP "VFR METAR Map"
 !define EXE "VFR-METAR-Map.exe"
-!define VER "1.3.1"
+!define VER "1.4.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VFRMetarMap"
 
 Name "${APP}"
