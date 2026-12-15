@@ -557,14 +557,14 @@ async function load(fit){
 }
 function updStatus(){
   const err=$("status").classList.contains("err");
-  const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"}):"never";
+  const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" Local":"never";
   $("st").textContent=err?(WEB?`Can't load weather · last good update ${t} · retrying in 5 min`:`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`):`Updated: ${t}`;
 }
 
 function tick(){
   const d=new Date();
   $("zt").textContent=String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0")+"Z";
-  $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" local";
+  $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" Local";
   // Re-render every minute so reports age into "stale" without a refetch.
   if(d.getSeconds()===0&&stations.length)render();
   else if(d.getSeconds()===0&&typeof fitHeader==="function")fitHeader();
