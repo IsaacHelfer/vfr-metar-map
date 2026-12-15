@@ -5,6 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "https://api.planespotters.net/pub/photos/hex/a12f73"; grep -i "^HTTP\|access-control" /tmp/h; head -c 900 /tmp/b; echo
-          curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "https://api.planespotters.net/pub/photos/reg/N17597"; grep -i "^HTTP\|access-control" /tmp/h; head -c 300 /tmp/b; echo
-          curl -s "https://api.adsbdb.com/v0/aircraft/a12f73" | head -c 700; echo
+          S=https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services
+          curl -s "$S/Class_Airspace/FeatureServer/0?f=json" | jq -c '{maxRecordCount,name,fields:[.fields[].name]}'
+          curl -s "$S/Class_Airspace/FeatureServer/0/query?where=1%3D1&geometry=-81.6,32.7,-81.0,33.3&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json" | jq -c '.features[].attributes|{LOCAL_TYPE,CLASS,NAME,TYPE_CODE,LOWER_VAL,LOWER_DESC,IDENT}'
+          echo ---counts
+          curl -s "$S/Class_Airspace/FeatureServer/0/query?where=1%3D1&outStatistics=%5B%7B%22statisticType%22%3A%22count%22%2C%22onStatisticField%22%3A%22OBJECTID%22%2C%22outStatisticFieldName%22%3A%22n%22%7D%5D&groupByFieldsForStatistics=LOCAL_TYPE&f=json" | jq -c '.features[].attributes'
+          echo ---SC E5 geojson count
+          curl -s "$S/Class_Airspace/FeatureServer/0/query?where=1%3D1&geometry=-83.5,31.9,-78.4,35.3&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=LOCAL_TYPE&returnGeometry=false&f=json" | jq -c '{n:(.features|length),x:.exceededTransferLimit}'
