@@ -43,3 +43,18 @@ if (failed > 10) { console.error(`${failed} states failed; keeping the previous 
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ t: new Date().toISOString(), s }));
 console.log("stations:", Object.values(s).reduce((a, b) => a + b.length, 0), "failed states:", failed);
+
+// AIRMET/SIGMET overlay (beta): current SIGMETs and G-AIRMETs (areas valid now).
+async function hz(url) {
+  try {
+    const r = await fetch(url, { headers: { "User-Agent": "vfr-metar-map (github.com/IsaacHelfer/vfr-metar-map)" } });
+    if (r.status === 204) return [];
+    if (r.ok) return await r.json();
+    console.error(url, "HTTP", r.status);
+  } catch (e) { console.error(url, e.message); }
+  return [];
+}
+const sigmet = await hz("https://aviationweather.gov/api/data/airsigmet?format=json");
+const gairmet = (await hz("https://aviationweather.gov/api/data/gairmet?format=json")).filter((g) => g.forecastHour === 0 && g.geometryType === "AREA");
+writeFileSync(dirname(out) + "/hazards.json", JSON.stringify({ t: new Date().toISOString(), sigmet, gairmet }));
+console.log("sigmets:", sigmet.length, "g-airmets:", gairmet.length);
