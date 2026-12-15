@@ -192,6 +192,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <section data-t="map" role="tabpanel">
   <label><input type="checkbox" id="mSec"> Show sectional chart</label>
   <label><input type="checkbox" id="mLbl"> Show airport labels</label>
+  <label><input type="checkbox" id="mLoc"> Show my location</label>
+  <p id="locMsg" class="ouse" hidden></p>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
   <div id="offSec"><h3>Offline charts</h3>
   <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
@@ -262,6 +264,8 @@ const WEB=!!window.VFR_WEB;
 if(WEB)document.body.classList.add("web");
 const params=new URLSearchParams(location.search);
 if(params.has("kiosk"))document.body.classList.add("kiosk");
+// First open ever (nothing saved, no ?state=): try to start on the state the user is in.
+const firstRun=!params.get("state")&&store.get("state",null)===null&&store.get("locAsked",null)===null;
 let state=(params.get("state")||store.get("state","MD")).toUpperCase();
 if(!STATES[state])state="MD";
 let showLabels=store.get("labels","0")==="1";
@@ -408,9 +412,14 @@ async function loadGeo(){
 function ringsOf(f){const g=f.geometry;const polys=g.type==="Polygon"?[g.coordinates]:g.coordinates;return polys.map(p=>p[0].map(([x,y])=>[y,x]))}
 let stateRings=null;
 // Is a point inside the chosen state? (ray casting over each outline ring)
-function inState(lat,lon){
-  if(!stateRings)return true;
-  for(const r of stateRings){let inside=false;
+function inState(lat,lon){return !stateRings||inRings(stateRings,lat,lon)}
+function stateAt(lat,lon){ // which state is this point in? (2-letter code or null)
+  if(!geo)return null;
+  for(const f of geo.features)if(inRings(ringsOf(f),lat,lon)){const k=Object.keys(STATES).find(k=>STATES[k]===f.properties.name&&k!==AREA);if(k)return k}
+  return null;
+}
+function inRings(rings,lat,lon){
+  for(const r of rings){let inside=false;
     for(let i=0,j=r.length-1;i<r.length;j=i++){const [yi,xi]=r[i],[yj,xj]=r[j];
       if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside}
     if(inside)return true}
@@ -640,6 +649,35 @@ const wx=(()=>{
   $("mWxOp").value=op;$("mWxOp").oninput=()=>{op=+$("mWxOp").value;store.set("radarOp",String(op));update()};
   sec.on("add",update);
   return {update};
+})();
+
+// ---- Location: start on the user's state the first time, optional "you are here" pin ----
+// The position stays in the page; nothing is saved or sent anywhere, except the
+// one-time fallback below that looks up the state from the internet address.
+function getPos(){return new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error("Location isn't available here."));
+  navigator.geolocation.getCurrentPosition(p=>ok(p.coords),e=>no(new Error(e.code===1?"Location permission was denied.":"Couldn't find your location.")),{timeout:10000,maximumAge:600000})})}
+async function detectState(){
+  try{const c=await getPos();const k=stateAt(c.latitude,c.longitude);if(k)return k}catch(e){}
+  try{const r=await fetch("https://ipapi.co/json/",{cache:"no-store"});const j=await r.json(); // rough, from the internet connection
+    if(j&&j.country_code==="US"&&STATES[j.region_code]&&j.region_code!==AREA)return j.region_code}catch(e){}
+  return null;
+}
+const me=(()=>{
+  const pane=map.createPane("me");pane.style.zIndex=650;pane.style.pointerEvents="none";
+  const PIN='<svg viewBox="0 0 24 34" width="24" height="34"><path d="M12 33C12 33 2 20.5 2 12a10 10 0 0 1 20 0c0 8.5-10 21-10 21z" fill="#e5252a" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>';
+  const icon=L.divIcon({className:"",html:PIN,iconSize:[24,34],iconAnchor:[12,33]});
+  let on=store.get("myLoc","0")==="1",mk=null,watch=null;
+  const say=(t)=>{$("locMsg").hidden=!t;$("locMsg").textContent=t||"";$("locMsg").classList.toggle("err",!!t)};
+  function put(c){const ll=[c.latitude,c.longitude];if(mk)mk.setLatLng(ll);else mk=L.marker(ll,{icon,pane:"me",interactive:false,keyboard:false}).addTo(map)}
+  function update(){
+    if(on&&watch===null&&navigator.geolocation){
+      watch=navigator.geolocation.watchPosition(p=>{say("");put(p.coords)},e=>say(e.code===1?"Location permission was denied. Allow it in your device settings to show your location.":"Couldn't find your location."),{maximumAge:60000,timeout:20000});
+    }else if(on&&!navigator.geolocation)say("Location isn't available here.");
+    if(!on){if(watch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);watch=null;if(mk){map.removeLayer(mk);mk=null}say("")}
+  }
+  $("mLoc").checked=on;$("mLoc").onchange=()=>{on=$("mLoc").checked;store.set("myLoc",on?"1":"0");update()};
+  update();
+  return {put};
 })();
 
 // Settings > Map settings
@@ -958,7 +996,10 @@ if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).the
 }
 
 (async()=>{await Promise.all([loadGeo(),loadARP()]);drawState(true);if(state===AREA){try{const v=JSON.parse(store.get("areaView","null"));if(v)map.setView([v[0],v[1]],v[2])}catch(e){}}if(showSec)sec.addTo(map); // after the first fit, so no tiles load for the default view
-  load(true)})();
+  load(true);
+  if(firstRun){store.set("locAsked","1");const was=state;const k=await detectState();
+    if(k&&k!==state&&state===was&&store.get("state",null)===null)setState(k)}
+})();
 }
 </script>
 </body>
