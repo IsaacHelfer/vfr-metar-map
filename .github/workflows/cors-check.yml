@@ -8,7 +8,7 @@ jobs:
     steps:
       - run: |
           set +e
-          for u in "https://metar-relay.ikelberger30.workers.dev/" "https://metar-relay.ikelberger30.workers.dev/?lat=39.2&lon=-76.7&dist=40"; do
+          sleep 90; for u in "https://metar-relay.ikelberger30.workers.dev/?lat=39.2&lon=-76.7&dist=40"; do
             echo "=== $u"
             curl -sS -m 30 -D - -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"; echo "curl exit $?"
             head -c 400 /tmp/b; echo
