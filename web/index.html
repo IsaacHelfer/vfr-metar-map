@@ -102,6 +102,8 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
 #settings .seg{display:flex;gap:18px}
+#uProg .bar2{height:10px;border-radius:5px;background:#0d1114;border:1px solid var(--line);overflow:hidden;margin-top:12px}
+#uBar{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 #settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
 button.primary{background:var(--accent);border-color:var(--accent);color:#06121f}
 button.ico{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
@@ -154,6 +156,7 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <pre id="uNotes" hidden></pre>
   <div class="row"><button id="uCheck">Check for updates</button><label class="inl"><input type="checkbox" id="uAuto"> Also check when the app starts</label></div>
   <div class="row"><button id="uInstall" class="primary" hidden>Install update</button></div>
+  <div id="uProg" hidden><div class="bar2"><i id="uBar"></i></div><p id="uProgTxt"></p></div>
   </section>
 </div></div>
 <div id="detail" class="card"><button class="x" id="dx" aria-label="Close">Close</button><div id="dbody"></div></div>
@@ -467,12 +470,22 @@ for(const r of radios)r.onchange=async()=>{
   catch(e){$("dMsg").textContent="Couldn't save the setting."}
 };
 uIns.onclick=async()=>{
-  uIns.disabled=true;uMsg.textContent="Downloading the update…";
+  uIns.disabled=true;uMsg.textContent="Downloading the update…";$("uProg").hidden=false;
+  const mb=n=>(n/1048576).toFixed(1)+" MB";
   try{
     const r=await fetch("/api/update/install",{method:"POST"});
     if(!r.ok)throw new Error(await r.text());
-    uMsg.textContent="Installing. Approve the Windows prompt; the map will close and reopen on the new version.";
-  }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false}
+    const poll=async()=>{
+      const p=await (await fetch("/api/update/progress")).json();
+      const pct=p.total>0?Math.min(100,Math.round(p.got/p.total*100)):0;
+      $("uBar").style.width=(p.state==="installing"?100:pct)+"%";
+      $("uProgTxt").textContent=p.total>0?`${pct}% · ${mb(p.got)} of ${mb(p.total)}`:(p.got?mb(p.got):"Connecting…");
+      if(p.state==="downloading")return setTimeout(poll,250);
+      if(p.state==="installing")uMsg.textContent="Installing. Approve the Windows prompt; the map will close and reopen on the new version.";
+      if(p.state==="error"){uMsg.textContent="Update failed: "+p.error;uIns.disabled=false}
+    };
+    poll();
+  }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false;$("uProg").hidden=true}
 };
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});
 if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});

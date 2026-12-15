@@ -117,46 +117,86 @@ func updateCheckHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, b)
 }
 
+type progress struct {
+	State string `json:"state"` // idle, downloading, installing, error
+	Got   int64  `json:"got"`
+	Total int64  `json:"total"`
+	Error string `json:"error,omitempty"`
+}
+
+var (
+	progMu sync.Mutex
+	prog   = progress{State: "idle"}
+)
+
+func setProg(f func(p *progress)) { progMu.Lock(); f(&prog); progMu.Unlock() }
+
+func updateProgressHandler(w http.ResponseWriter, r *http.Request) {
+	progMu.Lock()
+	b, _ := json.Marshal(prog)
+	progMu.Unlock()
+	writeJSON(w, b)
+}
+
+// countWriter reports download progress as bytes are written.
+type countWriter struct{}
+
+func (countWriter) Write(b []byte) (int, error) {
+	setProg(func(p *progress) { p.Got += int64(len(b)) })
+	return len(b), nil
+}
+
+// updateInstallHandler starts the download in the background; the page
+// polls /api/update/progress for the progress bar.
 func updateInstallHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	updMu.Lock()
-	defer updMu.Unlock()
+	if !updMu.TryLock() {
+		writeJSON(w, []byte(`{"started":true}`)) // already running
+		return
+	}
 	info := checkUpdate()
 	if !info.Available {
+		updMu.Unlock()
 		http.Error(w, "No update available", http.StatusConflict)
 		return
 	}
-	dir := filepath.Join(dataDir(), "updates")
-	os.MkdirAll(dir, 0o755)
-	path := filepath.Join(dir, setupAsset)
-	dl := &http.Client{Timeout: 10 * time.Minute}
-	req, _ := http.NewRequest("GET", info.assetURL, nil)
-	req.Header.Set("User-Agent", upstreamUA)
-	resp, err := dl.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		http.Error(w, "Download failed", http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	f, err := os.Create(path)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	_, err = io.Copy(f, resp.Body)
-	f.Close()
-	if err != nil {
-		http.Error(w, "Download failed", http.StatusBadGateway)
-		return
-	}
-	// "start" goes through the Windows shell, so the installer's admin
-	// prompt (UAC) appears. /S runs it silently into the current folder.
-	if err := exec.Command("cmd", "/C", "start", "", path, "/S").Start(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	setProg(func(p *progress) { *p = progress{State: "downloading"} })
+	go func() {
+		defer updMu.Unlock()
+		fail := func(msg string) { setProg(func(p *progress) { p.State, p.Error = "error", msg }) }
+		dir := filepath.Join(dataDir(), "updates")
+		os.MkdirAll(dir, 0o755)
+		path := filepath.Join(dir, setupAsset)
+		dl := &http.Client{Timeout: 10 * time.Minute}
+		req, _ := http.NewRequest("GET", info.assetURL, nil)
+		req.Header.Set("User-Agent", upstreamUA)
+		resp, err := dl.Do(req)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			fail("Download failed.")
+			return
+		}
+		defer resp.Body.Close()
+		setProg(func(p *progress) { p.Total = resp.ContentLength })
+		f, err := os.Create(path)
+		if err != nil {
+			fail(err.Error())
+			return
+		}
+		_, err = io.Copy(io.MultiWriter(f, countWriter{}), resp.Body)
+		f.Close()
+		if err != nil {
+			fail("Download failed.")
+			return
+		}
+		setProg(func(p *progress) { p.State = "installing" })
+		// "start" goes through the Windows shell, so the installer's admin
+		// prompt (UAC) appears. /S runs it silently into the current folder.
+		if err := exec.Command("cmd", "/C", "start", "", path, "/S").Start(); err != nil {
+			fail(err.Error())
+		}
+	}()
 	writeJSON(w, []byte(`{"started":true}`))
 }

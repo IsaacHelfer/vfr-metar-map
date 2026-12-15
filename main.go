@@ -147,6 +147,7 @@ func main() {
 	mux.HandleFunc("/api/metar", metarHandler)
 	mux.HandleFunc("/api/update/check", updateCheckHandler)
 	mux.HandleFunc("/api/update/install", updateInstallHandler)
+	mux.HandleFunc("/api/update/progress", updateProgressHandler)
 	mux.HandleFunc("/api/settings", settingsHandler)
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
