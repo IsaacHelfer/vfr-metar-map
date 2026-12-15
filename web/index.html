@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VFR METAR Map</title>
+<meta name="claude:search" content="A full-screen wall display of live airport weather for one US state. Each METAR-reporting airport glows as a colored light over an FAA VFR sectional chart: green VFR, blue MVFR, red IFR, magenta LIFR, blinking when windy.">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="preconnect" href="https://fonts.gstatic.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root{--bg:#101418;--panel:rgba(16,20,24,.9);--ink:#f2f4f6;--dim:#9aa6b2;--line:rgba(255,255,255,.14);
+--vfr:#1fbf4a;--mvfr:#2f6dff;--ifr:#ff2a2a;--lifr:#e81ee8;--na:#8a8f96}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
+#map{position:absolute;inset:0;background:#1a1f24}
+.bar{position:absolute;z-index:1000;left:16px;right:16px;top:16px;display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;pointer-events:none}
+.card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.title{display:flex;align-items:center;gap:14px}
+.combo{position:relative}
+.combo input{font:700 clamp(22px,2.4vw,34px)/1.1 "Inter Tight",sans-serif;color:var(--ink);background:transparent;border:0;border-bottom:2px solid transparent;padding:2px 30px 2px 0;width:12ch;outline:none;
+background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 12px) 55%,calc(100% - 6px) 55%;background-size:6px 6px;background-repeat:no-repeat}
+.combo input:focus{border-bottom-color:#fff}
+.combo ul{position:absolute;left:-16px;top:calc(100% + 8px);margin:0;padding:6px;list-style:none;width:300px;max-height:60vh;overflow:auto;background:#1a1f24;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:2000}
+.combo.open ul{display:block}
+.combo li{padding:9px 12px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;font-size:17px}
+.combo li small{color:var(--dim)}
+.combo li.act{background:#fff;color:#111}.combo li.act small{color:#555}
+.combo li.none{color:var(--dim);cursor:default}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sub{color:var(--dim);font-size:14px}
+.clock{margin-left:auto;text-align:right}
+.clock b{font:600 clamp(22px,2.2vw,32px)/1 "JetBrains Mono",monospace;display:block}
+.counts{display:flex;gap:18px;align-items:center}
+.cnt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:clamp(16px,1.4vw,22px)}
+.cnt i{display:inline-block;flex:none}
+.cnt small{color:var(--dim);font-weight:500;font-size:13px;display:block;line-height:1}
+.tools{display:flex;gap:8px;align-items:center}
+button{font:600 14px "Inter Tight",sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{background:rgba(255,255,255,.16)}
+button.on{background:#fff;color:#111}
+#status{position:absolute;z-index:1000;left:16px;bottom:16px;font-size:14px}
+#status .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-right:6px}
+#status.err .dot{background:var(--ifr)}
+#detail{position:absolute;z-index:1001;right:16px;bottom:16px;width:min(460px,calc(100% - 32px));display:none}
+#detail.show{display:block}
+#detail h2{margin:0;font-size:26px;display:flex;align-items:center;gap:10px}
+#detail .badge{font-size:14px;padding:3px 8px;border-radius:6px;color:#fff}
+#detail .nm{color:var(--dim);margin:2px 0 10px}
+#detail pre{white-space:pre-wrap;word-break:break-word;font:500 15px/1.45 "JetBrains Mono",monospace;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;margin:0 0 10px}
+#detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+#detail dt{color:var(--dim)}#detail dd{margin:0;font-weight:600}
+#detail .x{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 10px}
+.led{position:relative;width:100%;height:100%;border-radius:50%;
+background:radial-gradient(circle,#fff 0 16%,var(--c) 52%);
+box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*1.2) calc(var(--s)*.45) color-mix(in srgb,var(--c) 55%,transparent);cursor:pointer}
+.led.off{background:rgba(20,20,20,.55);box-shadow:none;border:2px solid var(--c)}
+.led.windy{animation:blink 1.1s steps(1,end) infinite}
+.led.ts::after{content:"";position:absolute;inset:-35%;border-radius:50%;background:radial-gradient(circle,#fff 0 30%,rgba(255,255,255,.7) 50%,transparent 70%);opacity:0;animation:flash 4s infinite}
+@keyframes blink{50%{opacity:.18;box-shadow:none}}
+@keyframes flash{0%,88%,100%{opacity:0}90%,94%{opacity:1}92%{opacity:.2}}
+.cnt i.led{width:20px;height:20px;--s:20px;cursor:default;border:0}
+.cnt i.led.off{border:2px solid var(--c)}
+.lbl{background:transparent;border:0;box-shadow:none;color:#fff;font:700 12px "Inter Tight",sans-serif;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;padding:0}
+.lbl::before{display:none}
+.leaflet-container{font-family:"Inter Tight",sans-serif}
+.leaflet-control-attribution{background:rgba(0,0,0,.55)!important;color:#bbb!important;font-size:10px}
+.leaflet-control-attribution a{color:#ddd!important}
+#settings{position:absolute;z-index:1500;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:flex-end;padding:110px 16px 16px}
+#settings.show{display:flex}
+#settings .card{width:min(460px,100%);max-height:100%;overflow:auto;position:relative}
+#settings h2{margin:0 0 12px;font-size:26px}
+#settings h3{margin:16px 0 6px;font-size:18px}
+#settings p{margin:6px 0;color:var(--dim)}
+#settings .ver{font:600 22px "JetBrains Mono",monospace;color:var(--ink)}
+#settings label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
+#settings input[type=checkbox]{width:20px;height:20px}
+#settings .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
+#settings .x{position:absolute;top:10px;right:10px;min-height:32px;padding:4px 10px}
+button.primary{background:var(--vfr);border-color:var(--vfr);color:#fff}
+#bSet.badge::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
+body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="bar">
+  <div class="card title">
+    <div>
+      <div class="combo" id="combo"><input id="state" type="text" role="combobox" aria-label="State" aria-expanded="false" aria-controls="slist" autocomplete="off" spellcheck="false"><ul id="slist" role="listbox"></ul></div>
+      <div class="sub" id="sub">Loading…</div>
+    </div>
+  </div>
+  <div class="card counts" id="counts"></div>
+  <div class="card tools">
+    <button id="bSec" class="on" title="Sectional chart background">Sectional</button>
+    <button id="bLbl" title="Show airport identifiers">Labels</button>
+    <button id="bRef" title="Refresh now">Refresh</button>
+    <button id="bFull" title="Full screen (F11)">Full screen</button>
+    <button id="bSet" title="Settings">Settings</button>
+  </div>
+  <div class="card clock"><b id="zt">--:--Z</b><span class="sub" id="lt"></span></div>
+</div>
+<div id="status" class="card"><span class="dot"></span><span id="st">Starting…</span></div>
+<div id="settings" role="dialog" aria-label="Settings"><div class="card">
+  <button class="x" id="sx">Close</button>
+  <h2>Settings</h2>
+  <h3>Updates</h3>
+  <p>Installed version <span class="ver" id="uVer">…</span></p>
+  <p id="uMsg">Not checked yet.</p>
+  <pre id="uNotes" hidden></pre>
+  <div class="row"><button id="uCheck">Check for updates</button><button id="uInstall" class="primary" hidden>Install update</button></div>
+  <label><input type="checkbox" id="uAuto"> Check for updates when the app starts</label>
+</div></div>
+<div id="detail" class="card"><button class="x" id="dx" aria-label="Close">Close</button><div id="dbody"></div></div>
+
+<script src="leaflet.js"></script>
+<script>
+{
+const STATES={AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",PR:"Puerto Rico"};
+const CATS=[["VFR","--vfr"],["MVFR","--mvfr"],["IFR","--ifr"],["LIFR","--lifr"],["N/A","--na"]];
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLOR={};for(const [c,v] of CATS)COLOR[c]=css(v);
+const REFRESH_MS=5*60*1000, STALE_MIN=90, WINDY_KT=25;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const $=id=>document.getElementById(id);
+
+const params=new URLSearchParams(location.search);
+if(params.has("kiosk"))document.body.classList.add("kiosk");
+let state=(params.get("state")||store.get("state","MD")).toUpperCase();
+if(!STATES[state])state="MD";
+let showLabels=store.get("labels","0")==="1";
+let showSec=store.get("sectional","1")==="1";
+
+// Type-to-search state picker: matches the name or the 2-letter code.
+const inp=$("state"),list=$("slist"),combo=$("combo");
+const ALL=Object.entries(STATES).sort((a,b)=>a[1].localeCompare(b[1]));
+let hits=[],act=0;
+function matches(q){
+  q=q.trim().toLowerCase();if(!q)return ALL;
+  const code=ALL.filter(([k])=>k.toLowerCase()===q);
+  const pre=ALL.filter(([k,v])=>!code.some(c=>c[0]===k)&&v.toLowerCase().startsWith(q));
+  const word=ALL.filter(([k,v])=>!code.some(c=>c[0]===k)&&!pre.some(c=>c[0]===k)&&(v.toLowerCase().includes(" "+q)||v.toLowerCase().includes(q)));
+  return [...code,...pre,...word];
+}
+function drawList(){
+  list.innerHTML=hits.length?hits.map(([k,v],i)=>`<li role="option" data-k="${k}" class="${i===act?"act":""}">${esc(v)}<small>${k}</small></li>`).join(""):`<li class="none">No match</li>`;
+  const a=list.children[act];if(a&&a.scrollIntoView)a.scrollIntoView({block:"nearest"});
+}
+function openList(q){hits=matches(q);act=Math.max(0,hits.findIndex(([k])=>k===state&&!q));combo.classList.add("open");inp.setAttribute("aria-expanded","true");drawList()}
+function closeList(){combo.classList.remove("open");inp.setAttribute("aria-expanded","false");inp.value=STATES[state]}
+function pick(k){inp.blur();closeList();if(k&&k!==state)setState(k);else inp.value=STATES[state]}
+inp.value=STATES[state];
+inp.addEventListener("focus",()=>{inp.select();openList("")});
+inp.addEventListener("input",()=>{act=0;openList(inp.value);act=0;drawList()});
+inp.addEventListener("keydown",e=>{
+  e.stopPropagation();
+  if(e.key==="ArrowDown"){e.preventDefault();if(!combo.classList.contains("open"))openList("");act=Math.min(hits.length-1,act+1);drawList()}
+  else if(e.key==="ArrowUp"){e.preventDefault();act=Math.max(0,act-1);drawList()}
+  else if(e.key==="Enter"){e.preventDefault();pick(hits[act]&&hits[act][0])}
+  else if(e.key==="Escape"){e.preventDefault();pick(null)}
+  else if(e.key==="Tab"){if(inp.value.trim()&&hits[act])pick(hits[act][0]);else closeList()}
+});
+list.addEventListener("mousedown",e=>{e.preventDefault();const li=e.target.closest("li[data-k]");if(li)pick(li.dataset.k)});
+inp.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==inp)closeList()},0));
+
+const map=L.map("map",{zoomControl:false,zoomSnap:0.25,attributionControl:true,worldCopyJump:true}).setView([39,-77],7);
+const dark=L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:14,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+const sec=L.tileLayer("https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/{z}/{y}/{x}",{minZoom:5.5,minNativeZoom:8,maxNativeZoom:12,maxZoom:14,opacity:1,attribution:"Sectional charts: FAA"});
+if(showSec)sec.addTo(map);
+$("bSec").classList.toggle("on",showSec);
+
+const maskPane=map.createPane("mask");maskPane.style.zIndex=350;maskPane.style.pointerEvents="none";
+let geo=null,maskLayer=null,outline=null;
+const markers=L.layerGroup().addTo(map);
+let stations=[],lastOk=null,timer=null,selected=null;
+
+async function loadGeo(){
+  try{const r=await fetch("states.geojson");geo=await r.json();}catch(e){geo=null}
+}
+function ringsOf(f){const g=f.geometry;const polys=g.type==="Polygon"?[g.coordinates]:g.coordinates;return polys.map(p=>p[0].map(([x,y])=>[y,x]))}
+function drawState(fit){
+  if(maskLayer){map.removeLayer(maskLayer);maskLayer=null}
+  if(outline){map.removeLayer(outline);outline=null}
+  const f=geo&&geo.features.find(f=>f.properties.name===STATES[state]);
+  if(!f)return false;
+  const rings=ringsOf(f);
+  const world=[[89,-360],[89,360],[-89,360],[-89,-360]];
+  maskLayer=L.polygon([world,...rings],{pane:"mask",stroke:false,fillColor:"#101418",fillOpacity:1,interactive:false}).addTo(map);
+  outline=L.polygon(rings,{pane:"mask",color:"#ffffff",weight:2.5,opacity:.9,fill:false,interactive:false}).addTo(map);
+  if(fit)fitTo(outline.getBounds());
+  return true;
+}
+function fitTo(b){map.fitBounds(b,{paddingTopLeft:[30,110],paddingBottomRight:[30,40],maxZoom:10})}
+
+// Flight category from ceiling (lowest BKN/OVC/OVX or vertical visibility) and visibility.
+function calcCat(m){
+  let ceil=Infinity;
+  for(const c of m.clouds||[]){if(["BKN","OVC","OVX","VV"].includes(c.cover)&&c.base!=null)ceil=Math.min(ceil,c.base)}
+  if(m.vertVis!=null)ceil=Math.min(ceil,m.vertVis*100);
+  let vis=m.visib;if(typeof vis==="string")vis=parseFloat(vis.replace("+",""));
+  if(vis==null||isNaN(vis))vis=Infinity;
+  if(ceil===Infinity&&vis===Infinity&&!(m.clouds||[]).length)return "N/A";
+  if(ceil<500||vis<1)return "LIFR";
+  if(ceil<1000||vis<3)return "IFR";
+  if(ceil<=3000||vis<=5)return "MVFR";
+  return "VFR";
+}
+function ageMin(m){const t=m.obsTime?m.obsTime*1000:Date.parse(m.reportTime);return (Date.now()-t)/60000}
+function catOf(m){if(ageMin(m)>STALE_MIN)return "N/A";const c=m.fltCat||calcCat(m);return COLOR[c]?c:"N/A"}
+
+function size(){const z=map.getZoom();return Math.round(Math.max(12,Math.min(30,(z-4)*5)))}
+const isWindy=m=>!(ageMin(m)>STALE_MIN)&&((m.wspd||0)>=WINDY_KT||(m.wgst||0)>=WINDY_KT);
+const isTS=m=>!(ageMin(m)>STALE_MIN)&&/TS/.test(m.wxString||"");
+function render(){
+  markers.clearLayers();
+  const s=size();
+  const counts={VFR:0,MVFR:0,IFR:0,LIFR:0,"N/A":0};let windy=0;
+  for(const m of stations){
+    const c=catOf(m);counts[c]++;
+    const w=isWindy(m);if(w)windy++;
+    const cls="led"+(c==="N/A"?" off":"")+(w?" windy":"")+(isTS(m)?" ts":"");
+    const icon=L.divIcon({className:"",iconSize:[s,s],html:`<div class="${cls}" style="--c:${COLOR[c]};--s:${s}px"></div>`});
+    const mk=L.marker([m.lat,m.lon],{icon,keyboard:false,riseOnHover:true});
+    mk.on("click",e=>{L.DomEvent.stopPropagation(e);if(selected===m.icaoId&&$("detail").classList.contains("show")){selected=null;$("detail").classList.remove("show")}else{selected=m.icaoId;showDetail(m)}});
+    if(showLabels)mk.bindTooltip(m.icaoId,{permanent:true,direction:"right",offset:[s/2+2,0],className:"lbl"});
+    else mk.bindTooltip(m.icaoId+" · "+c+(w?" · windy":""),{direction:"top",offset:[0,-s/2]});
+    markers.addLayer(mk);
+  }
+  const led=(c,extra="")=>`<i class="led${c==="N/A"?" off":""}${extra}" style="--c:${COLOR[c]}"></i>`;
+  $("counts").innerHTML=CATS.map(([c])=>`<div class="cnt">${led(c)}<div>${counts[c]}<small>${c==="N/A"?"No data":c}</small></div></div>`).join("")
+    +`<div class="cnt"><i class="led windy" style="--c:#fff"></i><div>${windy}<small>Windy ${WINDY_KT}+ kt</small></div></div>`;
+  $("sub").textContent=`${stations.length} reporting airports`;
+  if(selected){const m=stations.find(s=>s.icaoId===selected);if(m)showDetail(m)}
+}
+
+function fmtWind(m){
+  if(m.wdir==null&&m.wspd==null)return "—";
+  if(m.wspd===0)return "Calm";
+  const d=m.wdir==="VRB"?"Variable":String(m.wdir).padStart(3,"0")+"°";
+  return `${d} at ${m.wspd} kt${m.wgst?`, gusting ${m.wgst}`:""}`;
+}
+function fmtClouds(m){const c=m.clouds||[];if(!c.length)return m.cover||"—";return c.map(x=>x.cover+(x.base!=null?" "+x.base.toLocaleString()+" ft":"")).join(", ")}
+function fmtAge(m){const a=Math.round(ageMin(m));return a<60?`${a} min ago`:`${Math.floor(a/60)} h ${a%60} min ago`}
+function showDetail(m){
+  const c=catOf(m);
+  const rows=[["Wind",fmtWind(m)],["Visibility",m.visib!=null?m.visib+" SM":"—"],["Clouds",fmtClouds(m)],["Weather",m.wxString||"—"],
+    ["Temp / dew",m.temp!=null?`${m.temp}°C / ${m.dewp}°C`:"—"],["Altimeter",m.altim!=null?(m.altim*0.02953).toFixed(2)+" inHg":"—"],["Observed",fmtAge(m)]];
+  $("dbody").innerHTML=`<h2>${esc(m.icaoId)} <span class="badge" style="background:${COLOR[c]}">${esc(c==="N/A"?"Stale":c)}</span></h2>
+  <div class="nm">${esc(m.name||"")}</div><pre>${esc(m.rawOb||"")}</pre>
+  <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  $("detail").classList.add("show");
+}
+$("dx").onclick=()=>{selected=null;$("detail").classList.remove("show")};
+map.on("click",()=>{selected=null;$("detail").classList.remove("show")});
+
+async function load(fit){
+  clearTimeout(timer);
+  $("st").textContent="Updating…";
+  try{
+    const r=await fetch(`/api/metar?state=${encodeURIComponent(state)}`);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const data=await r.json();
+    const latest={};
+    for(const m of Array.isArray(data)?data:[]){
+      if(m.lat==null||m.lon==null||!m.icaoId)continue;
+      const p=latest[m.icaoId];
+      if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
+    }
+    stations=Object.values(latest);
+    lastOk=new Date();
+    $("status").classList.remove("err");
+    render();
+    if(fit&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
+  }catch(e){
+    $("status").classList.add("err");
+  }
+  updStatus();
+  timer=setTimeout(()=>load(false),REFRESH_MS);
+}
+function updStatus(){
+  const err=$("status").classList.contains("err");
+  const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"never";
+  $("st").textContent=err?`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`:`Updated ${t} · refreshes every 5 min · data: aviationweather.gov`;
+}
+
+function tick(){
+  const d=new Date();
+  $("zt").textContent=String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0")+"Z";
+  $("lt").textContent=d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" local";
+  // Re-render every minute so reports age into "stale" without a refetch.
+  if(d.getSeconds()===0&&stations.length)render();
+}
+setInterval(tick,1000);tick();
+setInterval(()=>fetch("/api/ping").catch(()=>{}),30000);
+
+function setState(k){state=k;inp.value=STATES[k];store.set("state",state);selected=null;$("detail").classList.remove("show");stations=[];markers.clearLayers();drawState(true);load(true)}
+$("bSec").onclick=()=>{showSec=!showSec;store.set("sectional",showSec?"1":"0");$("bSec").classList.toggle("on",showSec);showSec?sec.addTo(map):map.removeLayer(sec)};
+$("bLbl").onclick=()=>{showLabels=!showLabels;store.set("labels",showLabels?"1":"0");$("bLbl").classList.toggle("on",showLabels);render()};
+$("bLbl").classList.toggle("on",showLabels);
+$("bRef").onclick=()=>load(false);
+$("bFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
+map.on("zoomend",render);
+const refit=()=>{if(outline)fitTo(outline.getBounds());else if(stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1))};
+addEventListener("resize",refit);
+addEventListener("keydown",e=>{if(e.key==="Home"||e.key==="Escape"){refit();$("dx").click()}});
+
+// Settings > Updates
+const uMsg=$("uMsg"),uIns=$("uInstall"),uNotes=$("uNotes"),uAuto=$("uAuto");
+uAuto.checked=store.get("autoUpdate","1")==="1";
+uAuto.onchange=()=>store.set("autoUpdate",uAuto.checked?"1":"0");
+const openSet=()=>$("settings").classList.add("show"),closeSet=()=>$("settings").classList.remove("show");
+$("bSet").onclick=openSet;$("sx").onclick=closeSet;
+$("settings").addEventListener("mousedown",e=>{if(e.target.id==="settings")closeSet()});
+addEventListener("keydown",e=>{if(e.ctrlKey&&e.key===","){e.preventDefault();openSet()}if(e.key==="Escape")closeSet()});
+async function checkUpd(quiet){
+  if(!quiet)uMsg.textContent="Checking…";
+  try{
+    const u=await (await fetch("/api/update/check")).json();
+    $("uVer").textContent=u.current;
+    uIns.hidden=!u.available;uNotes.hidden=!(u.available&&u.notes);uNotes.textContent=u.notes||"";
+    $("bSet").classList.toggle("badge",!!u.available);
+    if(!u.configured)uMsg.textContent="Update source isn't set up in this version yet.";
+    else if(u.error)uMsg.textContent=u.error;
+    else if(u.available)uMsg.textContent=`Version ${u.latest} is available.`;
+    else uMsg.textContent=`You're up to date (latest is ${u.latest}). Checked ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}.`;
+  }catch(e){uMsg.textContent="Couldn't check for updates."}
+}
+$("uCheck").onclick=()=>checkUpd(false);
+uIns.onclick=async()=>{
+  uIns.disabled=true;uMsg.textContent="Downloading the update…";
+  try{
+    const r=await fetch("/api/update/install",{method:"POST"});
+    if(!r.ok)throw new Error(await r.text());
+    uMsg.textContent="Installing. Approve the Windows prompt; the map will close and reopen on the new version.";
+  }catch(e){uMsg.textContent="Update failed: "+e.message;uIns.disabled=false}
+};
+if(uAuto.checked)checkUpd(true);else fetch("/api/version").then(r=>r.text()).then(v=>$("uVer").textContent=v).catch(()=>{});
+
+(async()=>{await loadGeo();drawState(true);load(true)})();
+}
+</script>
+</body>
+</html>

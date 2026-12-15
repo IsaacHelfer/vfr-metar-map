@@ -1,0 +1,198 @@
+// VFR METAR Map: a small Windows app that shows live METAR flight categories
+// for a chosen US state over FAA sectional chart tiles.
+//
+// It serves the embedded map page on localhost, fetches METARs from
+// aviationweather.gov on the page's behalf (their API does not allow
+// browser cross-origin requests), and opens the page in a full-screen
+// Microsoft Edge app window. It exits shortly after that window is closed.
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+const (
+	basePort   = 8765
+	cacheTTL   = 2 * time.Minute
+	idleExit   = 5 * time.Minute
+	upstreamUA = "vfr-metar-map/1.0"
+)
+
+var stateRe = regexp.MustCompile(`^[A-Z]{2}$`)
+
+type cached struct {
+	at   time.Time
+	body []byte
+}
+
+var (
+	cacheMu  sync.Mutex
+	cache    = map[string]cached{}
+	lastPing atomic.Int64
+	client   = &http.Client{Timeout: 25 * time.Second}
+)
+
+func metarHandler(w http.ResponseWriter, r *http.Request) {
+	lastPing.Store(time.Now().Unix())
+	st := r.URL.Query().Get("state")
+	if !stateRe.MatchString(st) {
+		http.Error(w, "bad state", http.StatusBadRequest)
+		return
+	}
+	cacheMu.Lock()
+	c, ok := cache[st]
+	cacheMu.Unlock()
+	if ok && time.Since(c.at) < cacheTTL {
+		writeJSON(w, c.body)
+		return
+	}
+	url := "https://aviationweather.gov/api/data/metar?format=json&hours=3&ids=@" + st
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("User-Agent", upstreamUA)
+	resp, err := client.Do(req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if resp.StatusCode == http.StatusNoContent || len(body) == 0 {
+		body = []byte("[]")
+	} else if resp.StatusCode != http.StatusOK {
+		http.Error(w, fmt.Sprintf("upstream %d", resp.StatusCode), http.StatusBadGateway)
+		return
+	}
+	cacheMu.Lock()
+	cache[st] = cached{time.Now(), body}
+	cacheMu.Unlock()
+	writeJSON(w, body)
+}
+
+func writeJSON(w http.ResponseWriter, b []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
+}
+
+func listen() (net.Listener, int, error) {
+	for p := basePort; p < basePort+20; p++ {
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
+		if err == nil {
+			return ln, p, nil
+		}
+	}
+	return nil, 0, fmt.Errorf("no free port near %d", basePort)
+}
+
+func findBrowser() string {
+	cands := []string{}
+	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"} {
+		if d := os.Getenv(env); d != "" {
+			cands = append(cands,
+				filepath.Join(d, "Microsoft", "Edge", "Application", "msedge.exe"),
+				filepath.Join(d, "Google", "Chrome", "Application", "chrome.exe"))
+		}
+	}
+	for _, c := range cands {
+		if _, err := os.Stat(c); err == nil {
+			return c
+		}
+	}
+	return ""
+}
+
+func dataDir() string {
+	d := os.Getenv("LOCALAPPDATA")
+	if d == "" {
+		d = os.TempDir()
+	}
+	return filepath.Join(d, "VFRMetarMap")
+}
+
+func main() {
+	windowed := flag.Bool("windowed", false, "open in a normal window instead of full screen")
+	kiosk := flag.Bool("kiosk", false, "hide buttons and lock the window full screen (Alt+F4 to quit)")
+	state := flag.String("state", "", "two-letter state to show, e.g. MD")
+	noOpen := flag.Bool("server-only", false, "only run the local server; don't open a window")
+	flag.Parse()
+
+	sub, _ := fs.Sub(webFS, "web")
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.HandleFunc("/api/metar", metarHandler)
+	mux.HandleFunc("/api/update/check", updateCheckHandler)
+	mux.HandleFunc("/api/update/install", updateInstallHandler)
+	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		lastPing.Store(time.Now().Unix())
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	ln, port, err := listen()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	q := ""
+	if stateRe.MatchString(*state) {
+		q = "state=" + *state
+	}
+	if *kiosk {
+		if q != "" {
+			q += "&"
+		}
+		q += "kiosk=1"
+	}
+	if q != "" {
+		url += "?" + q
+	}
+	lastPing.Store(time.Now().Unix())
+	go http.Serve(ln, mux)
+
+	if *noOpen {
+		fmt.Println("Serving", url)
+		select {}
+	}
+
+	if b := findBrowser(); b != "" {
+		args := []string{"--app=" + url, "--user-data-dir=" + filepath.Join(dataDir(), "browser"),
+			"--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
+		if *kiosk {
+			args = append(args, "--kiosk")
+		} else if !*windowed {
+			args = append(args, "--start-fullscreen")
+		}
+		exec.Command(b, args...).Start()
+	} else {
+		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	}
+
+	// The page pings every 30 s; quit once it has been closed for a while.
+	for {
+		time.Sleep(15 * time.Second)
+		if time.Since(time.Unix(lastPing.Load(), 0)) > idleExit {
+			os.Exit(0)
+		}
+	}
+}

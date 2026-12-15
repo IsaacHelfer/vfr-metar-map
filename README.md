@@ -1,1 +1,23 @@
-# vfr-metar-map
+# VFR METAR Map
+
+A Windows app for a wall or desk monitor. Pick a US state and every airport there that reports a METAR glows on the FAA VFR sectional chart in its flight-category color: green VFR, blue MVFR, red IFR, magenta LIFR. Weather refreshes every 5 minutes from aviationweather.gov.
+
+**Install:** download `VFR-METAR-Map-Setup.exe` from the latest [release](../../releases/latest). Installed copies update themselves from Settings > Updates.
+
+## How it works
+
+`VFR-METAR-Map.exe` is a small Go program. It serves the map page (`web/`, embedded in the exe) on `127.0.0.1:8765`, fetches METARs from aviationweather.gov for the page (their API doesn't allow browser cross-origin requests), and opens the page as a full-screen Microsoft Edge app window. Sectional tiles come from the FAA's ArcGIS tile service; state outlines are from `us-atlas`.
+
+## Build (Linux)
+
+Needs Go 1.22+, `nsis` and `zip`.
+
+    ./build.sh 1.3.1 IsaacHelfer/vfr-metar-map
+
+Outputs `dist/VFR-METAR-Map.exe`, `dist/VFR-METAR-Map-Setup.exe` and a zip.
+
+## Releasing an update
+
+1. Build with the new version number.
+2. Create a GitHub release tagged `vX.Y.Z` and attach `VFR-METAR-Map-Setup.exe` (that exact name).
+3. Installed apps see it under Settings > Updates and install it silently into the same folder.
