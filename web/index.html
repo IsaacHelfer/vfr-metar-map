@@ -168,6 +168,29 @@ button.ico{display:inline-flex;align-items:center;justify-content:center;width:4
 #bSet.badge::after{position:absolute;top:5px;right:5px;margin:0;background:var(--accent)!important;content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--vfr);margin-left:6px;vertical-align:middle}
 body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Phones in portrait (iPhone): compact two-row header, bottom-sheet panels. */
+@media (orientation:portrait) and (max-width:600px){
+  .bar{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));gap:6px;grid-template-columns:minmax(0,1fr) auto}
+  .bar>.title{grid-column:1;grid-row:1;min-width:0;justify-self:stretch}.bar>.tools{grid-column:2;grid-row:1}
+  .bar>.counts{grid-column:1/-1;grid-row:2;width:auto;justify-self:stretch;justify-content:space-between}
+  .card{padding:6px 10px;border-radius:10px}
+  .combo input{font-size:20px;width:100%;max-width:11ch}
+  .title .sub{font-size:11px}
+  .tools{gap:5px}button.ico{width:34px;min-height:34px;padding:0}button.ico svg{width:18px;height:18px}
+  .clock{padding-left:6px;margin-left:0}.clock b{font-size:15px}
+  .counts{gap:4px}.cnt{font-size:14px;gap:4px}.cnt i.led{width:13px;height:13px;--s:13px}.cnt small{display:none}.bar>.counts{width:auto}
+  #status{left:calc(8px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));font-size:12px;padding:5px 10px}
+  #appver{font-size:11px;bottom:calc(6px + env(safe-area-inset-bottom))}
+  #detail{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:58vh;overflow:auto}
+  #settings{padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}
+  #settings .card{width:100%}
+}
+/* Phones in landscape: short screen, so slimmer panels. */
+@media (orientation:landscape) and (max-height:500px){
+  #detail{max-height:calc(100% - 90px);overflow:auto;width:min(380px,50%)}
+  #settings{padding:8px calc(8px + env(safe-area-inset-right)) 8px 8px}
+  #status{bottom:calc(8px + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -207,12 +230,6 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p id="aspMsg" class="ouse" hidden></p>
   <p id="locMsg" class="ouse" hidden></p>
   <label><input type="checkbox" id="mWhole"> Display whole sectional</label>
-  <div id="offSec"><h3>Offline charts</h3>
-  <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
-  <p id="oUse" class="ouse" hidden></p>
-  <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
-  <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
-  <ul id="oList" class="olist"></ul></div>
   <h3>Map view</h3>
   <label><input type="checkbox" id="mArea"> Map view</label>
   <p>Shows every airport in the area on screen instead of one state. Picking a state turns it off.</p>
@@ -239,6 +256,12 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div id="betaOpts">
   <p class="ouse">No beta features right now.</p>
   </div>
+  <div id="offSec"><h3>Offline charts</h3>
+  <p>Save a state's sectional on this PC so it loads instantly. Saved charts refresh themselves when the FAA issues new ones (every 56 days).</p>
+  <p id="oUse" class="ouse" hidden></p>
+  <div class="row"><button id="oDl">Download</button><button id="oCancel" hidden>Cancel</button></div>
+  <div id="oProg" hidden><div class="bar2"><i id="oBar"></i></div><p id="oTxt"></p></div>
+  <ul id="oList" class="olist"></ul></div>
   </section>
   <section data-t="display" role="tabpanel">
   <label class="sel" for="dMode">Mode: <select id="dMode"><option value="fullscreen">Full screen</option><option value="windowed">Windowed</option></select></label>
