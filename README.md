@@ -18,6 +18,6 @@ Outputs `dist/VFR-METAR-Map.exe`, `dist/VFR-METAR-Map-Setup.exe` and a zip.
 
 ## Releasing an update
 
-1. Build with the new version number.
-2. Create a GitHub release tagged `vX.Y.Z` and attach `VFR-METAR-Map-Setup.exe` (that exact name).
+1. Add release notes in `release-notes/vX.Y.Z.md`.
+2. Push a tag `vX.Y.Z`. The Release workflow builds the app and installer and publishes the GitHub release with `VFR-METAR-Map-Setup.exe` attached.
 3. Installed apps see it under Settings > Updates and install it silently into the same folder.
