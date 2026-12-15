@@ -19,6 +19,7 @@ button choices are remembered.
 
 Controls
   State name (top left)  click and type a state name or code (e.g. "vir" or "MD"), Enter to pick
+  Settings > Map       airport labels, show whole sectional
   Click an airport       raw METAR plus decoded wind, visibility, clouds; click it again to close
   Mouse wheel / drag     zoom and pan;  Home or Esc re-fits the state
   Settings (or Ctrl+,)   app version and updates
