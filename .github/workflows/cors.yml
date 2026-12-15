@@ -5,15 +5,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in "https://aviationweather.gov/api/data/airsigmet?format=json" "https://aviationweather.gov/api/data/gairmet?format=json"; do
-            echo "== $u"; curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u"; grep -i "^HTTP\|access-control" /tmp/h; ls -la /tmp/b
-            python3 -c "
-          import json;d=json.load(open('/tmp/b'));print('count',len(d));
-          import collections;print(collections.Counter((x.get('airSigmetType') or x.get('product'),x.get('hazard')) for x in d).most_common(20))
-          for x in d[:2]:
-            y=dict(x)
-            for k in ('coords',):
-              if k in y: y[k]=str(y[k])[:200]
-            print(json.dumps(y)[:1500])
-          "
+          B="https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services"
+          for s in Class_Airspace Special_Use_Airspace; do
+            echo "== $s"; curl -s -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$B/$s/FeatureServer/0?f=json"; grep -i "^HTTP\|access-control-allow-origin" /tmp/h
+            python3 -c "import json;d=json.load(open('/tmp/b'));print(d.get('name'),d.get('maxRecordCount'),[f['name'] for f in d.get('fields',[])])"
           done
+          E="where=1%3D1&geometry=-79.5,37.9,-75.0,39.8&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&f=geojson&geometryPrecision=4&maxAllowableOffset=0.002"
+          curl -s -D /tmp/h -o /tmp/c "$B/Class_Airspace/FeatureServer/0/query?$E&outFields=CLASS,LOCAL_TYPE,NAME,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM,LOWER_CODE,UPPER_CODE" -H "Origin: https://isaachelfer.github.io"; grep -i "^HTTP\|access-control-allow-origin" /tmp/h; ls -la /tmp/c
+          python3 -c "
+          import json,collections;d=json.load(open('/tmp/c'));fs=d.get('features',[]);print('n',len(fs),'exceeded',d.get('exceededTransferLimit'),d.get('properties'))
+          print(collections.Counter((f['properties'].get('CLASS'),f['properties'].get('LOCAL_TYPE')) for f in fs))
+          print([f['properties'] for f in fs[:3]])"
+          curl -s -o /tmp/d "$B/Special_Use_Airspace/FeatureServer/0/query?$E&outFields=*" ; ls -la /tmp/d
+          python3 -c "
+          import json,collections;d=json.load(open('/tmp/d'));fs=d.get('features',[]);print('n',len(fs));print(collections.Counter(f['properties'].get('TYPE_CODE') for f in fs));print([f['properties'] for f in fs[:2]])"
