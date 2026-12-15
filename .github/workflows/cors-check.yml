@@ -1,0 +1,14 @@
+name: CORS check
+on:
+  push:
+    branches: [claude/cors-check]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in "https://api.airplanes.live/v2/point/39.2/-76.7/50" "https://opendata.adsb.fi/api/v2/lat/39.2/lon/-76.7/dist/50" "https://api.adsb.lol/v2/point/39.2/-76.7/50" "https://api.adsb.lol/v2/lat/39.2/lon/-76.7/dist/50" "https://opensky-network.org/api/states/all?lamin=38.5&lomin=-77.5&lamax=39.8&lomax=-75.5" "https://api.adsbdb.com/v0/callsign/SWA123"; do
+            echo "=== $u"
+            curl -s -m 20 -D - -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$u" | grep -iE "^HTTP|access-control|content-type"
+            head -c 200 /tmp/b; echo
+          done
