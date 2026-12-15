@@ -29,6 +29,7 @@
 ::-webkit-scrollbar-button{display:none}
 html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden}
 #map{position:absolute;inset:0;background:#101418}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}
 .darkmap{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.8)}
 .bar{position:absolute;z-index:1000;left:calc(16px + env(safe-area-inset-left));right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;pointer-events:none}
 .bar>.title{justify-self:start}.bar>.counts{justify-self:center}
@@ -556,14 +557,14 @@ async function load(fit){
 }
 function updStatus(){
   const err=$("status").classList.contains("err");
-  const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"never";
+  const t=lastOk?lastOk.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"}):"never";
   $("st").textContent=err?(WEB?`Can't load weather · last good update ${t} · retrying in 5 min`:`Can't reach aviationweather.gov · last good update ${t} · retrying in 5 min`):`Updated: ${t}`;
 }
 
 function tick(){
   const d=new Date();
   $("zt").textContent=String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0")+"Z";
-  $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" local";
+  $("lt").textContent=d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" local";
   // Re-render every minute so reports age into "stale" without a refetch.
   if(d.getSeconds()===0&&stations.length)render();
   else if(d.getSeconds()===0&&typeof fitHeader==="function")fitHeader();
@@ -896,7 +897,7 @@ async function checkUpd(quiet){
     if(!u.configured)uMsg.textContent="Update source isn't set up in this version yet.";
     else if(u.error)uMsg.textContent=u.error;
     else if(u.available)uMsg.textContent=`Version ${u.latest} is available.`;
-    else uMsg.textContent=`You're up to date (latest is ${u.latest}). Checked ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}.`;
+    else uMsg.textContent=`You're up to date (latest is ${u.latest}). Checked ${new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hourCycle:"h23"})}.`;
   }catch(e){uMsg.textContent="Couldn't check for updates."}
 }
 $("uCheck").onclick=()=>checkUpd(false);
