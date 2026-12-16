@@ -5,9 +5,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          sleep 60
-          V=https://vfr-metar-map.vercel.app
-          for u in "api/wx?state=VA" "api/wx?bbox=37.0,-78.0,38.0,-77.0" "api/wx?hz=sigmet" "api/airspace?svc=cls&x=-27&y=12" "api/airspace?svc=sua&x=-27&y=12" "api/airspace?svc=cls&x=-27&y=12"; do
-            curl -s -m 60 -D /tmp/h -o /tmp/b -H "Origin: https://isaachelfer.github.io" "$V/$u"
-            echo "=== $u $(grep -iE '^HTTP|access-control-allow-origin|x-vercel-cache|cache-control' /tmp/h | tr -d '\r' | tr '\n' ' ') bytes=$(wc -c </tmp/b) $(head -c 150 /tmp/b)"
-          done
+          curl -sL "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/" | grep -oiE 'href="[^"]*\.zip"' | head
+          echo ===datis
+          curl -s -m 20 -D - "https://datis.clowd.io/api/KRIC" | head -c 1500; echo
+          curl -s -m 20 "https://datis.clowd.io/api/KATL" | head -c 1500; echo
+          curl -s -m 20 "https://datis.clowd.io/api/all" | head -c 300; echo
+          U=$(curl -sL "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/" | grep -oiE 'https://[^"]*CIFP_[0-9]+\.zip' | head -1); echo URL $U
+          curl -sL -o c.zip "$U"; ls -la c.zip; unzip -o -q c.zip; ls -la
+          F=$(ls | grep -i FAACIFP | head -1); echo F $F; wc -l "$F"
+          grep '^SUSAP KRICK7' "$F" | cut -c1-132 | awk '{print substr($0,13,1)}' | sort | uniq -c
+          for s in D E F G C A; do echo "--- section P$s"; grep "^SUSAP KRICK7$s" "$F" | head -25; done
+          echo --- enroute waypoints / navaids samples
+          grep '^SUSAEAENRT' "$F" | head -3; grep '^SUSAD ' "$F" | head -3; grep '^SUSADB' "$F" | head -2
+          echo --- PI? and airport ref
+          grep '^SUSAP KRICK7A' "$F" | head -2
+          echo count airports with procs; grep -E '^SUSAP [A-Z0-9]{4}..[DEF]' "$F" | cut -c7-10 | sort -u | wc -l
