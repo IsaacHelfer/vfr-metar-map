@@ -2,9 +2,9 @@
 // GET https://vfr-metar-map.vercel.app/api/health
 //
 // Checks every outside service the desktop and web apps call, plus the web
-// app's own pieces (GitHub Pages site, its weather files, this ADS-B relay).
+// app's own pieces (GitHub Pages site and data files, the Vercel relays).
 // HTTP 200 = ok or degraded (something optional is down), 503 = down (a core
-// piece is broken: METARs, the map tiles, or the web app's weather data).
+// piece is broken: METARs, the map tiles, the web app, or its weather relay).
 // Results are cached ~60 s (and the slow-to-change or rate-limited services
 // longer) so frequent polling doesn't load the free feeds. ?fresh=1 skips the
 // cache for services that allow it.
@@ -132,13 +132,13 @@ async function checkPagesSite() {
   }
 }
 
-async function checkRelay(req) {
+async function checkRelay(req, path) {
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   const proto = host && host.startsWith("localhost") ? "http" : "https";
   try {
-    const { r, ms } = await timed(`${proto}://${host}/api/adsb?lat=39.0&lon=-77.0&dist=1`);
+    const { r, ms } = await timed(`${proto}://${host}${path}`);
     let detail;
-    if (!r.ok) { try { detail = (await r.json()).tried?.join(", "); } catch {} }
+    if (!r.ok) { try { const j = await r.json(); detail = j.tried?.join(", ") || j.error; } catch {} }
     else r.body?.cancel?.().catch(() => {});
     return verdict(r.ok, ms, { http: r.status, ...(detail && { detail }) });
   } catch (e) {
@@ -167,12 +167,18 @@ async function runChecks(req, fresh) {
       id: "pages_site", name: "Web app (GitHub Pages)", group: "self", core: true, optional: false,
       used_for: "iPad/iPhone/web app", ...r })),
     cached("pages_metar_data", 60, fresh, () => checkDataFile("metar.json", 25, 60)).then((r) => ({
-      id: "pages_metar_data", name: "Web app METAR data", group: "self", core: true, optional: false,
-      used_for: "Weather shown in the web app", ...r })),
+      id: "pages_metar_data", name: "Web app METAR snapshot", group: "self", core: false, optional: false,
+      used_for: "Fallback weather for the web app", ...r })),
     cached("pages_hazards_data", 60, fresh, () => checkDataFile("hazards.json", 25, 60)).then((r) => ({
       id: "pages_hazards_data", name: "Web app AIRMET/SIGMET data", group: "self", core: false, optional: false,
       used_for: "AIRMET/SIGMET overlay in the web app", ...r })),
-    cached("vercel_adsb_relay", 60, fresh, () => checkRelay(req)).then((r) => ({
+    cached("vercel_wx_relay", 60, fresh, () => checkRelay(req, "/api/wx?state=DC")).then((r) => ({
+      id: "vercel_wx_relay", name: "Weather relay (Vercel /api/wx)", group: "self", core: true, optional: false,
+      used_for: "Live METARs + AIRMET/SIGMET in the web app", ...r })),
+    cached("vercel_airspace_relay", 300, fresh, () => checkRelay(req, "/api/airspace?svc=cls&x=-26&y=13")).then((r) => ({
+      id: "vercel_airspace_relay", name: "Airspace relay (Vercel /api/airspace)", group: "self", core: false, optional: false,
+      used_for: "Highlight airspace (cached FAA squares)", ...r })),
+    cached("vercel_adsb_relay", 60, fresh, () => checkRelay(req, "/api/adsb?lat=39.0&lon=-77.0&dist=1")).then((r) => ({
       id: "vercel_adsb_relay", name: "ADS-B relay (Vercel /api/adsb)", group: "self", core: false, optional: false,
       used_for: "Live aircraft in the web app", ...r })),
   ];

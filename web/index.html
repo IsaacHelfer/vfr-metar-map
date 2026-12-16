@@ -148,7 +148,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
-#settings label.sel{gap:12px}
+#settings label.sel{gap:12px}#settings .tsel{width:auto;min-width:0;padding:6px 30px 6px 10px;min-height:38px;margin:0 -6px}dl.src{margin:0 0 10px;font-size:13px}dl.src dt{font-weight:600;margin-top:8px}dl.src dd{margin:2px 0 0;opacity:.8}
 #settings select{font:500 16px "Inter Tight",sans-serif;color:var(--ink);background:#0d1114 linear-gradient(45deg,transparent 50%,var(--dim) 50%) no-repeat calc(100% - 16px) 55%/6px 6px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 55%,calc(100% - 11px) 55%;background-size:6px 6px;background-repeat:no-repeat;border:2px solid #4a535c;border-radius:8px;padding:8px 36px 8px 12px;min-height:44px;appearance:none;cursor:pointer}
 #settings select:hover{border-color:#8a95a1}#settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings option{background:#1a1f24;color:#fff}
@@ -250,7 +250,8 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <p id="hzMsg" class="ouse" hidden></p>
   <h3>Screen schedule</h3>
   <label><input type="checkbox" id="sOn"> Turn the screen off on a schedule</label>
-  <div id="sOpts" class="aspopts"><label class="sel">Off at <input type="time" id="sOff"></label><label class="sel">On at <input type="time" id="sWake"></label><label id="sMonL"><input type="checkbox" id="sMon"> Also put the monitor to sleep</label></div>
+  <div id="sOpts" class="aspopts"><label class="sel">Off at <select id="sOffH" class="tsel"></select>:<select id="sOffM" class="tsel"></select></label><label class="sel">On at <select id="sWakeH" class="tsel"></select>:<select id="sWakeM" class="tsel"></select></label><label id="sMonL"><input type="checkbox" id="sMon"> Also put the monitor to sleep</label></div>
+  <p id="sNext" class="ouse"></p>
   <p id="sNote"></p>
   <h3>Beta</h3>
   <label><input type="checkbox" id="mBeta"> Opt in to beta options</label>
@@ -280,12 +281,18 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div id="uProg" hidden><div class="bar2"><i id="uBar"></i></div><p id="uProgTxt"></p></div>
   </div>
   <div id="webUpd" hidden><p>Installed version: <b id="webVer"></b></p><button id="webChk" class="btn">Check for updates</button> <span id="webUpdMsg" class="ouse"></span></div>
-  <h3>Credits</h3>
-  <p>Weather: NOAA Aviation Weather Center (aviationweather.gov)<br>
-  Sectional charts: Federal Aviation Administration<br>
-  Airport locations: OurAirports (public domain)<br>
-  State outlines: us-atlas, U.S. Census Bureau<br>
-  Map engine: Leaflet © Volodymyr Agafonkin and contributors (BSD-2-Clause)</p>
+  <h3>Data sources</h3>
+  <dl class="src">
+  <dt>METARs (airport weather)</dt><dd>NOAA Aviation Weather Center, aviationweather.gov. Refreshed every 5 minutes.</dd>
+  <dt>AIRMETs and SIGMETs</dt><dd>NOAA Aviation Weather Center, aviationweather.gov (SIGMETs and G-AIRMETs). Refreshed every 10 minutes.</dd>
+  <dt>Weather radar</dt><dd>NEXRAD base reflectivity mosaic from the Iowa Environmental Mesonet, Iowa State University. Updated every 5 minutes.</dd>
+  <dt>Live aircraft (ADS-B)</dt><dd>adsb.fi, with adsb.lol as backup (the PC app also tries airplanes.live). Aircraft photos from Planespotters.net, credited to each photographer.</dd>
+  <dt>Sectional charts</dt><dd>Federal Aviation Administration (FAA), 56-day VFR sectionals.</dd>
+  <dt>Airspace</dt><dd>FAA Aeronautical Data Delivery Service (Class Airspace and Special Use Airspace).</dd>
+  <dt>Airports</dt><dd>OurAirports (public domain).</dd>
+  <dt>Your location</dt><dd>Your device's location service. City and state from BigDataCloud; first-run state guess from ipapi.co.</dd>
+  <dt>Map</dt><dd>State outlines from us-atlas (U.S. Census Bureau). Map engine Leaflet © Volodymyr Agafonkin and contributors (BSD-2-Clause).</dd>
+  </dl>
   <p>Not for navigation. Always get an official weather briefing before flight.</p>
   </section>
 </div></div>
@@ -312,6 +319,9 @@ let asleep=false;const idle=()=>asleep||document.hidden;
 // Weather comes from data/metar.json, which GitHub refreshes every ~10 minutes,
 // and chart tiles come straight from the FAA.
 const WEB=!!window.VFR_WEB;
+// Small relay on Vercel (repo api/): weather for the web version, and airspace
+// squares for both, cached there so the FAA isn't asked over and over.
+const API=((WEB&&(window.VFR_WEB.api||String(window.VFR_WEB.adsbRelay||"").replace(/\/api\/adsb\/?$/,"")))||"https://vfr-metar-map.vercel.app").replace(/\/$/,"");
 if(WEB)document.body.classList.add("web");
 const params=new URLSearchParams(location.search);
 if(params.has("kiosk"))document.body.classList.add("kiosk");
@@ -319,7 +329,7 @@ if(params.has("kiosk"))document.body.classList.add("kiosk");
 const firstRun=!params.get("state")&&store.get("state",null)===null&&store.get("locAsked",null)===null;
 let state=(params.get("state")||store.get("state","MD")).toUpperCase();
 if(!STATES[state])state="MD";
-let showLabels=store.get("labels","0")==="1";
+let showLabels=store.get("labels","1")==="1";
 let wholeChart=store.get("wholeChart","0")==="1";
 let showSec=store.get("sectional","1")==="1";
 if(wholeChart&&!showSec)wholeChart=false;
@@ -588,9 +598,15 @@ async function load(fit){
     }
     let data;
     if(WEB){
+      // Live from the relay; the GitHub snapshot is the fallback.
+      try{const r=await fetch(`${API}/api/wx?${box?"bbox="+box.map(n=>n.toFixed(2)).join(","):"state="+encodeURIComponent(state)}`);
+        if(!r.ok)throw new Error("HTTP "+r.status);data=await r.json();if(!Array.isArray(data))throw new Error("bad data")}
+      catch(e){data=null}
+    }
+    if(WEB&&!data){
       const w=await webData();
       data=box?Object.values(w.s).flat().filter(m=>m.lat>=box[0]&&m.lat<=box[2]&&m.lon>=box[1]&&m.lon<=box[3]):(w.s[state]||[]);
-    }else{
+    }else if(!WEB){
       const r=await fetch(`/api/metar?${q}`);
       if(!r.ok)throw new Error("HTTP "+r.status);
       data=await r.json();
@@ -716,7 +732,8 @@ const hz=(()=>{
   const hhmm=t=>new Date(t).toLocaleString([], {weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" Local";
   const say=t=>{$("hzMsg").hidden=!t;$("hzMsg").textContent=t||"";$("hzMsg").classList.toggle("err",!!t)};
   async function get(kind){
-    if(WEB){const r=await fetch("data/hazards.json?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();return j[kind]||[]}
+    if(WEB){try{const r=await fetch(`${API}/api/wx?hz=${kind}`);if(r.ok){const j=await r.json();if(Array.isArray(j))return j}}catch(e){}
+      const r=await fetch("data/hazards.json?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();return j[kind]||[]}
     const r=await fetch("/api/hazards?kind="+kind);if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();
   }
   // Tapping the map lists every area under that spot in one popup, SIGMETs first.
@@ -804,11 +821,28 @@ const airsp=(()=>{
     }
     return out;
   }
+  // Squares come through the Vercel relay, which keeps them for a day; if it's
+  // down, straight from the FAA. A few at a time, so the FAA doesn't say
+  // "Too many requests".
+  let running=0;const waiting=[];
+  const slot=()=>running<4?(running++,Promise.resolve()):new Promise(r=>waiting.push(r));
+  const free=()=>{const n=waiting.shift();if(n)n();else running--};
+  async function fetchSquare(svc,fields,sua,x,y){
+    await slot();
+    try{
+      try{const r=await fetch(`${API}/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}`);
+        if(r.ok){const j=await r.json();if(Array.isArray(j.features))return j.features}}catch(e){}
+      for(let i=0;;i++){
+        try{return await query(svc,{S:y*T,W:x*T,N:y*T+T,E:x*T+T},fields)}
+        catch(e){if(i>=2||!/too many|429/i.test(e.message))throw e;await new Promise(z=>setTimeout(z,2000*(i+1)))}
+      }
+    }finally{free()}
+  }
   function tile(svc,fields,sua,x,y){
     const key=svc+":"+x+":"+y;
     if(!tiles.has(key)){
       if(tiles.size>400)tiles.clear();
-      tiles.set(key,query(svc,{S:y*T,W:x*T,N:y*T+T,E:x*T+T},fields).then(fs=>fs.map(f=>({id:fid(f,sua),f,sua})),e=>{tiles.delete(key);throw e}));
+      tiles.set(key,fetchSquare(svc,fields,sua,x,y).then(fs=>fs.map(f=>({id:fid(f,sua),f,sua})),e=>{tiles.delete(key);throw e}));
     }
     return tiles.get(key);
   }
@@ -882,9 +916,9 @@ const sched=(()=>{
   }
   function apply(){
     const now=new Date(),want=cfg.on&&inWindow(now)&&Date.now()>=until;
-    if(want===asleep)return;
-    asleep=want;$("sleepScr").hidden=!want;
-    $("sleepTxt").textContent=want?`Screen off until ${cfg.wake} · tap to wake`:"";
+    $("sleepTxt").textContent=want?`Screen off until ${cfg.wake} Local · tap to wake`:"";
+    if(want===asleep){next();return}
+    asleep=want;$("sleepScr").hidden=!want;next();
     if(!WEB&&cfg.mon&&want){monOff=true;fetch("/api/monitor?power=off",{method:"POST"}).catch(()=>{})}
     if(!WEB&&monOff&&!want){monOff=false;fetch("/api/monitor?power=on",{method:"POST"}).catch(()=>{})}
     if(!want)wakeAll();
@@ -893,10 +927,24 @@ const sched=(()=>{
   const note=WEB?"The map goes black and stops checking for weather, aircraft and updates until the on time. A web page can't switch the iPad's screen itself off, so the backlight stays on unless Auto-Lock turns it off. Tap the black screen to wake it for 30 minutes."
     :"The app goes black and stops checking for weather, aircraft and updates until the on time. “Put the monitor to sleep” turns off every monitor on this PC at the off time and wakes them at the on time (moving the mouse also wakes them). Click the black screen to wake it for 30 minutes.";
   $("sNote").textContent=note;$("sMonL").hidden=WEB;
-  $("sOn").checked=cfg.on;$("sOff").value=cfg.off;$("sWake").value=cfg.wake;$("sMon").checked=cfg.mon;$("sOpts").hidden=!cfg.on;
-  $("sOn").onchange=()=>{cfg.on=$("sOn").checked;$("sOpts").hidden=!cfg.on;until=0;save();apply()};
-  $("sOff").onchange=()=>{cfg.off=$("sOff").value||"22:00";until=0;save();apply()};
-  $("sWake").onchange=()=>{cfg.wake=$("sWake").value||"06:00";save();apply()};
+  // 24-hour pickers (the browser's own time box shows AM/PM on many PCs,
+  // which made 10:00 PM easy to set as 10:00 in the morning).
+  const p2=n=>String(n).padStart(2,"0");
+  const fill=(el,n,step)=>{el.innerHTML="";for(let i=0;i<n;i+=step)el.add(new Option(p2(i),p2(i)))};
+  const setPick=(k,t)=>{const [h,m]=String(t).split(":");$(k+"H").value=p2(+h||0);const mm=p2(Math.round((+m||0)/5)*5%60);$(k+"M").value=mm};
+  const getPick=k=>$(k+"H").value+":"+$(k+"M").value;
+  for(const k of ["sOff","sWake"]){fill($(k+"H"),24,1);fill($(k+"M"),60,5)}
+  function next(){if(!$("sNext"))return; // "Screen turns off at 22:00 Local, in 3 h 10 min"
+    if(!cfg.on){$("sNext").textContent="";return}
+    const n=new Date(),now=n.getHours()*60+n.getMinutes();
+    if(!asleep&&inWindow(n)&&Date.now()<until){$("sNext").textContent=`Woken up: the screen goes off again in ${Math.ceil((until-Date.now())/60000)} min.`;return}
+    const t=asleep?mins(cfg.wake):mins(cfg.off),d=(t-now+1440)%1440||1440;
+    $("sNext").textContent=`${asleep?"Screen comes back on":"Screen turns off"} at ${asleep?cfg.wake:cfg.off} Local, in ${d>=60?Math.floor(d/60)+" h ":""}${d%60} min.`;
+  }
+  $("sOn").checked=cfg.on;setPick("sOff",cfg.off);setPick("sWake",cfg.wake);$("sMon").checked=cfg.mon;$("sOpts").hidden=!cfg.on;
+  $("sOn").onchange=()=>{cfg.on=$("sOn").checked;$("sOpts").hidden=!cfg.on;until=0;save();apply();next()};
+  for(const el of ["sOffH","sOffM"])$(el).onchange=()=>{cfg.off=getPick("sOff");until=0;save();apply();next()};
+  for(const el of ["sWakeH","sWakeM"])$(el).onchange=()=>{cfg.wake=getPick("sWake");save();apply();next()};
   $("sMon").onchange=()=>{cfg.mon=$("sMon").checked;save()};
   setInterval(apply,15000);apply();
   document.addEventListener("visibilitychange",()=>{if(!idle()){load(false);hz.update()}});
