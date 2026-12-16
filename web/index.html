@@ -148,7 +148,7 @@ box-shadow:0 0 calc(var(--s)*.35) calc(var(--s)*.12) var(--c),0 0 calc(var(--s)*
 #settings .row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
 #settings label.inl{margin:0}
 #settings pre{white-space:pre-wrap;font:14px/1.4 "Inter Tight",sans-serif;background:rgba(0,0,0,.35);padding:10px;border-radius:8px;max-height:160px;overflow:auto}
-#settings label.sel{gap:12px}#settings .tsel{width:auto;min-width:0;padding:6px 30px 6px 10px;min-height:38px;margin:0 -6px}dl.src{margin:0 0 10px;font-size:13px}dl.src dt{font-weight:600;margin-top:8px}dl.src dd{margin:2px 0 0;opacity:.8}
+#settings label.sel{gap:12px}#settings .tsel{width:auto;min-width:0;padding:6px 30px 6px 10px;min-height:38px;margin:0 -6px}.legend{display:grid;gap:12px;margin:4px 0 8px}.legend>div{display:grid;grid-template-columns:22px 1fr;gap:14px;align-items:start}.legend i.led{display:block;width:18px;height:18px;--s:18px;margin-top:3px;cursor:default}.legend p{margin:0;font-size:14px}.legend code{font:500 12px "JetBrains Mono",monospace;background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px}dl.src{margin:0 0 10px;font-size:13px}dl.src dt{font-weight:600;margin-top:8px}dl.src dd{margin:2px 0 0;opacity:.8}
 #settings select{font:500 16px "Inter Tight",sans-serif;color:var(--ink);background:#0d1114 linear-gradient(45deg,transparent 50%,var(--dim) 50%) no-repeat calc(100% - 16px) 55%/6px 6px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 55%,calc(100% - 11px) 55%;background-size:6px 6px;background-repeat:no-repeat;border:2px solid #4a535c;border-radius:8px;padding:8px 36px 8px 12px;min-height:44px;appearance:none;cursor:pointer}
 #settings select:hover{border-color:#8a95a1}#settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #settings option{background:#1a1f24;color:#fff}
@@ -281,6 +281,17 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <div id="uProg" hidden><div class="bar2"><i id="uBar"></i></div><p id="uProgTxt"></p></div>
   </div>
   <div id="webUpd" hidden><p>Installed version: <b id="webVer"></b></p><button id="webChk" class="btn">Check for updates</button> <span id="webUpdMsg" class="ouse"></span></div>
+  <h3>What the lights mean</h3>
+  <div class="legend">
+  <div><i class="led" style="--c:var(--vfr)"></i><p><b>Green: VFR</b><br>Ceiling above 3,000 ft and visibility over 5 miles. Example: <code>10SM FEW250</code></p></div>
+  <div><i class="led" style="--c:var(--mvfr)"></i><p><b>Blue: Marginal VFR</b><br>Ceiling 1,000 to 3,000 ft, or visibility 3 to 5 miles. Example: <code>4SM BR BKN025</code></p></div>
+  <div><i class="led" style="--c:var(--ifr)"></i><p><b>Red: IFR</b><br>Ceiling 500 to under 1,000 ft, or visibility 1 to under 3 miles. Example: <code>2SM RA OVC007</code></p></div>
+  <div><i class="led" style="--c:var(--lifr)"></i><p><b>Magenta: Low IFR</b><br>Ceiling under 500 ft, or visibility under 1 mile. Example: <code>1/4SM FG VV002</code></p></div>
+  <div><i class="led windy" style="--c:var(--vfr)"></i><p><b>Blinking: windy</b><br>Wind or gusts of 25 kt or more. The light keeps its weather color. Example: <code>27018G28KT</code></p></div>
+  <div><i class="led ts" style="--c:var(--ifr)"></i><p><b>White flash: thunderstorm</b><br>A thunderstorm is reported at or near the airport. Example: <code>TSRA</code> or <code>VCTS</code></p></div>
+  <div><i class="led off" style="--c:var(--na)"></i><p><b>Hollow gray: no current report</b><br>The last report is over 90 minutes old, or it doesn't include ceiling and visibility.</p></div>
+  </div>
+  <p>Ceiling is the lowest broken or overcast layer (or vertical visibility). Click or tap any light to see its full report.</p>
   <h3>Data sources</h3>
   <dl class="src">
   <dt>METARs (airport weather)</dt><dd>NOAA Aviation Weather Center, aviationweather.gov. Refreshed every 5 minutes.</dd>
