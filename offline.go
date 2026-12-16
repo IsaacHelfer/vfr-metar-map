@@ -310,6 +310,9 @@ func runDownload(state string, b bbox, tiles []tileID) {
 	}
 	close(work)
 	wg.Wait()
+	if !jobCancel.Load() {
+		saveAirspace(b) // airspace outlines for the state, so the highlight works offline too
+	}
 	offMu.Lock()
 	defer offMu.Unlock()
 	switch {

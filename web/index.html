@@ -830,7 +830,9 @@ const airsp=(()=>{
   async function fetchSquare(svc,fields,sua,x,y){
     await slot();
     try{
-      try{const r=await fetch(`${API}/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}`);
+      // PC: the app keeps its own copy on disk (and in offline downloads).
+      const cyc=Math.floor((Date.now()-Date.UTC(2026,0,22))/(28*864e5)); // AIRAC cycle: new airspace every 28 days
+      try{const r=await fetch(WEB?`${API}/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}&c=${cyc}`:`/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}`);
         if(r.ok){const j=await r.json();if(Array.isArray(j.features))return j.features}}catch(e){}
       for(let i=0;;i++){
         try{return await query(svc,{S:y*T,W:x*T,N:y*T+T,E:x*T+T},fields)}

@@ -1,7 +1,8 @@
 // VFR METAR Map: airspace relay (PC and web). The FAA's ArcGIS service turns
 // people away with "Too many requests" when a map loads lots of areas at once,
 // so the app asks here for one 3-degree square at a time and Vercel's edge
-// keeps each square for a day (airspace only changes every 8 weeks).
+// keeps each square for the whole AIRAC cycle (airspace only changes then).
+//   &c=<cycle number> is added by the app so a new cycle gets fresh data.
 //   /api/airspace?svc=cls|sua&x=-27&y=12   square from x*3 W, y*3 S
 const SRC = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/";
 const SVC = { cls: ["Class_Airspace", "OBJECTID,LOCAL_TYPE,LOWER_VAL,NAME"], sua: ["Special_Use_Airspace", "OBJECTID,TYPE_CODE,NAME"] };
@@ -35,6 +36,8 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(502).json({ error: e.message });
   }
-  res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+  // With c (the AIRAC cycle number) the URL changes every 28 days, so the copy
+  // can be kept for the whole cycle; without it, a day.
+  res.setHeader("Cache-Control", req.query.c ? "public, s-maxage=2592000, stale-while-revalidate=604800" : "public, s-maxage=86400, stale-while-revalidate=604800");
   return res.status(200).json({ type: "FeatureCollection", features: out });
 }
