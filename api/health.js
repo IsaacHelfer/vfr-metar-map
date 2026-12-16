@@ -77,15 +77,15 @@ const SERVICES = [
 const cache = new Map(); // id -> { at, result }
 let lastFull = null;
 
-async function timed(url, opts = {}) {
+async function timed(url, opts = {}, timeout = TIMEOUT) {
   const t0 = Date.now();
   const r = await fetch(url, { ...opts, headers: { "User-Agent": UA, ...(opts.headers || {}) },
-    signal: AbortSignal.timeout(TIMEOUT), redirect: "follow" });
+    signal: AbortSignal.timeout(timeout), redirect: "follow" });
   return { r, ms: Date.now() - t0 };
 }
 
-function verdict(ok, ms, extra = {}) {
-  return { status: !ok ? "down" : ms > SLOW_MS ? "degraded" : "ok", latency_ms: ms, ...extra };
+function verdict(ok, ms, extra = {}, slow = SLOW_MS) {
+  return { status: !ok ? "down" : ms > slow ? "degraded" : "ok", latency_ms: ms, ...extra };
 }
 
 async function checkService(s) {
@@ -139,17 +139,19 @@ async function checkPagesSite() {
   }
 }
 
-async function checkRelay(req, path) {
+// slow/timeout: the airspace relay rebuilds its cached square from the FAA
+// after every deploy, which takes several seconds once; that's not an outage.
+async function checkRelay(req, path, slow = SLOW_MS, timeout = TIMEOUT) {
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   const proto = host && host.startsWith("localhost") ? "http" : "https";
   try {
-    const { r, ms } = await timed(`${proto}://${host}${path}`);
+    const { r, ms } = await timed(`${proto}://${host}${path}`, {}, timeout);
     let detail;
     if (!r.ok) { try { const j = await r.json(); detail = j.tried?.join(", ") || j.error; } catch {} }
     else r.body?.cancel?.().catch(() => {});
-    return verdict(r.ok, ms, { http: r.status, ...(detail && { detail }) });
+    return verdict(r.ok, ms, { http: r.status, ...(detail && { detail }) }, slow);
   } catch (e) {
-    return { status: "down", latency_ms: null, http: null, detail: e.message };
+    return { status: "down", latency_ms: null, http: null, detail: e.name === "TimeoutError" ? `timed out after ${timeout} ms` : e.message };
   }
 }
 
@@ -182,7 +184,7 @@ async function runChecks(req, fresh) {
     cached("vercel_wx_relay", 60, fresh, () => checkRelay(req, "/api/wx?state=DC")).then((r) => ({
       id: "vercel_wx_relay", name: "Weather relay (Vercel /api/wx)", group: "self", core: true, optional: false,
       used_for: "Live METARs + AIRMET/SIGMET in the web app", ...r })),
-    cached("vercel_airspace_relay", 300, fresh, () => checkRelay(req, "/api/airspace?svc=cls&x=-26&y=13")).then((r) => ({
+    cached("vercel_airspace_relay", 300, fresh, () => checkRelay(req, "/api/airspace?svc=cls&x=-26&y=13", 10000, 12000)).then((r) => ({
       id: "vercel_airspace_relay", name: "Airspace relay (Vercel /api/airspace)", group: "self", core: false, optional: false,
       used_for: "Highlight airspace (cached FAA squares)", ...r })),
     cached("vercel_adsb_relay", 60, fresh, () => checkRelay(req, "/api/adsb?lat=39.0&lon=-77.0&dist=1")).then((r) => ({
