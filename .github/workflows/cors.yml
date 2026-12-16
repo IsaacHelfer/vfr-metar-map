@@ -5,7 +5,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -sL -o c.zip "https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_261126.zip"; unzip -o -q c.zip FAACIFP18
-          grep -E '^SUSAP (KRIC|KJFK|KATL|KDCA|KIAD|KORF|KCHO|KLYH|KJYO|KOKV)|^SUSAEA|^SUSAD|^SUSAPN' FAACIFP18 | gzip -9 | base64 -w 0 > s.b64; wc -c s.b64
-          echo BEGIN; cat s.b64; echo; echo END
-          curl -sI "https://atis.info/api/KJFK" -H "Origin: https://isaachelfer.github.io" | grep -i 'access-control\|^HTTP'
+          sleep 90
+          V=https://vfr-metar-map.vercel.app
+          curl -s "$V/version.json"; echo; curl -s "$V/config.js"; echo
+          curl -s "$V/" | grep -o 'config.js[^"]*' | head -2
+          curl -sI "$V/" | grep -i 'cache-control\|^HTTP'
+          curl -s "$V/api/wx?state=VA" | head -c 120; echo
+          curl -s "$V/api/health" | head -c 600; echo
+          echo --- pages; curl -sL "https://isaachelfer.github.io/vfr-metar-map/version.json"; echo; curl -s "https://isaachelfer.github.io/vfr-metar-map/" | head -c 400; echo
+          curl -s "https://isaachelfer.github.io/vfr-metar-map/config.js?v=1.23.4"
