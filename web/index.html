@@ -235,6 +235,10 @@ body.kiosk .tools,body.kiosk .leaflet-control-zoom{display:none}
   <h3>Map view</h3>
   <label><input type="checkbox" id="mArea"> Map view</label>
   <p>Shows every airport in the area on screen instead of one state. Picking a state turns it off.</p>
+  <h3>Procedures</h3>
+  <label><input type="checkbox" id="mProc"> Show SIDs, STARs and approaches in use</label>
+  <div id="procOpts" class="aspopts"><p class="hzkey"><span style="--c:#22d3ee">Departures (SIDs)</span><span style="--c:#fbbf24">Arrivals (STARs)</span><span style="--c:#c084fc">Approaches</span></p><p id="procMsg" hidden></p></div>
+  <p>For airports with SIDs or STARs. Runways in use come from the airport's digital ATIS where it has one, otherwise from the wind. Dashed lines are transitions. Not for navigation.</p>
   <h3>Live aircraft</h3>
   <label><input type="checkbox" id="mPlanes"> Show live aircraft (ADS-B)</label>
   <label><input type="checkbox" id="mPlaneLbl"> Show aircraft labels</label>
@@ -603,8 +607,9 @@ async function load(fit){
         if(!r.ok)throw new Error("HTTP "+r.status);data=await r.json();if(!Array.isArray(data))throw new Error("bad data")}
       catch(e){data=null}
     }
+    let snap=false;
     if(WEB&&!data){
-      const w=await webData();
+      const w=await webData();snap=true;
       data=box?Object.values(w.s).flat().filter(m=>m.lat>=box[0]&&m.lat<=box[2]&&m.lon>=box[1]&&m.lon<=box[3]):(w.s[state]||[]);
     }else if(!WEB){
       const r=await fetch(`/api/metar?${q}`);
@@ -620,9 +625,9 @@ async function load(fit){
       if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
     }
     stations=Object.values(latest);
-    lastOk=WEB&&webCache?new Date(webCache.t):new Date();
+    lastOk=snap&&webCache?new Date(webCache.t):new Date();
     $("status").classList.remove("err");
-    render();
+    render();if(window.procsRef)procsRef.update();
     if(fit&&state!==AREA&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
   }catch(e){
     if(my!==loadSeq)return;
@@ -918,6 +923,134 @@ const airsp=(()=>{
   return {update};
 })();
 window.airspRef=airsp;
+
+// ---- Procedures in use: SIDs, STARs and approaches for the runways in use ----
+// Lines come from the FAA's CIFP (built per cycle into procs/ on GitHub Pages
+// by scripts/procs.mjs). Runways in use come from the airport's digital ATIS
+// where it publishes one (about 75 big airports); elsewhere from the wind in
+// the latest METAR. Only airports with a SID or STAR. Not for navigation.
+const procs=(()=>{
+  const pane=map.createPane("procs");pane.style.zIndex=345; // under the state mask
+  const rend=L.canvas({pane:"procs",padding:0.3});
+  const layer=L.layerGroup().addTo(map);
+  const BASE=WEB?"procs/":"https://isaachelfer.github.io/vfr-metar-map/procs/";
+  const COL={sid:"#22d3ee",star:"#fbbf24",app:"#c084fc"};
+  const MAXAPT=12;
+  let on=store.get("procs","0")==="1",idx=null,seq=0,mt=null;
+  const data=new Map(),atis=new Map(); // ICAO -> Promise(airport json) / {at, p}
+  const say=(t,err)=>{$("procMsg").hidden=!t;$("procMsg").innerHTML=t||"";$("procMsg").classList.toggle("err",!!err)};
+  async function getIndex(){if(!idx){const r=await fetch(BASE+"index.json");if(!r.ok)throw new Error("HTTP "+r.status);idx=await r.json()}return idx}
+  function getApt(id){if(!data.has(id))data.set(id,fetch(BASE+id+".json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).catch(e=>{data.delete(id);throw e}));return data.get(id)}
+  function getAtis(id){const c=atis.get(id);if(c&&Date.now()-c.at<120000)return c.p;
+    const p=fetch(`${API}/api/datis?a=${id}`).then(r=>r.ok?r.json():[]).catch(()=>[]);atis.set(id,{at:Date.now(),p});return p}
+  const rwNorm=r=>{const m=/^(\d{1,2})([LRC]?)$/.exec(r);return m?m[1].padStart(2,"0")+m[2]:null};
+  // Runways and approach types named in the ATIS text, e.g. "APPROACH IN USE
+  // ILS RY 4R, ILS RY 4L. DEPG RY 4L." or "SIMUL DEPS, DEPG RWYS, 26L, 27R."
+  function parseAtis(list,rws){
+    const arr={},dep=new Set();let code="";
+    for(const a of list){
+      code=code||a.code||"";
+      for(const sent of a.datis.toUpperCase().split(/\.\s+/)){
+        if(/NOTAM|OTS|CLSD|CLOSED|U\/S|OUT OF SERVICE/.test(sent))continue;
+        const isArr=/APCH|APPROACH|LDG|LNDG|LANDING|ARRIVAL|ARVNG|ARRIVING/.test(sent)||(a.type==="arr"&&!/DEP/.test(sent));
+        const isDep=/DEP|TKOF|TAKEOFF|DEPARTING/.test(sent)||(a.type==="dep"&&!/APCH|LDG|LNDG/.test(sent));
+        if(!isArr&&!isDep)continue;
+        let ty=null;
+        const re=/\b(ILS|LOC|RNAV|RNP|GPS|VOR|VIS|VISUAL|RWYS?|RYS?|RUNWAYS?|AND|OR)\b[\s,]*|(?<=^|[\s,])([0-3]?\d[LRC]?)(?=[\s,.]|$)/g;let m;
+        while((m=re.exec(sent))){
+          if(m[1]){const w=m[1];if(/^(ILS|LOC|RNAV|RNP|GPS|VOR|VIS|VISUAL)$/.test(w))ty=w;continue}
+          const rw=rwNorm(m[2]);if(!rw||!rws[rw])continue;
+          if(isArr&&(!isDep||/APCH|APPROACH|LDG|LNDG|LANDING/.test(sent.slice(0,m.index)))){(arr[rw]||(arr[rw]=new Set())).add(ty||"")}
+          else dep.add(rw);
+        }
+      }
+    }
+    if(!Object.keys(arr).length&&!dep.size)return null;
+    return {arr,dep:[...dep],code};
+  }
+  // Wind: runways with the most headwind (parallels share it).
+  function windRwys(A,m){
+    if(!m||!(+m.wspd>=3)||!isFinite(+m.wdir)||+m.wdir===0)return null;
+    let best=-2;const cos={};
+    for(const [k,r] of Object.entries(A.rw)){cos[k]=Math.cos(((+m.wdir)-r.h)*Math.PI/180);best=Math.max(best,cos[k])}
+    const list=Object.keys(cos).filter(k=>cos[k]>=best-0.02&&cos[k]>0);
+    return list.length?list:null;
+  }
+  const appInfo=n=>{const m=/^([A-Z])(\d{2}[LRC]?)(?![0-9])-?([A-Z])?/.exec(n);return m?{t:m[1],rw:m[2],v:m[3]||""}:null};
+  const TY={ILS:["I","L"],LOC:["L"],RNAV:["R","H"],GPS:["R","H"],RNP:["H","R"],VOR:["V","S","D"]};
+  const PREF="IHRLVSDPN";
+  const APPNAME={I:"ILS",L:"LOC",R:"RNAV (GPS)",H:"RNAV (RNP)",V:"VOR",S:"VOR",D:"VOR/DME",N:"NDB",P:"GPS",Q:"NDB/DME",X:"LDA",U:"SDF",B:"LOC/BC"};
+  function pickApps(A,rw,types){
+    const all=Object.keys(A.app).map(n=>({n,...appInfo(n)})).filter(a=>a.t&&a.rw===rw).sort((a,b)=>PREF.indexOf(a.t)-PREF.indexOf(b.t)||(b.v>a.v?-1:1));
+    const want=[...(types||[])].map(t=>TY[t]).filter(Boolean);
+    const out=[];for(const w of want){const a=all.find(a=>w.includes(a.t));if(a&&!out.includes(a))out.push(a)}
+    if(!out.length&&all.length)out.push(all[0]);
+    return out;
+  }
+  const rwMatch=(t,rws)=>{if(!t||t==="ALL")return true;const r=t.replace(/^RW/,"");if(r.endsWith("B"))return rws.some(x=>x.slice(0,2)===r.slice(0,2));return rws.includes(r)};
+  function routes(set,rws){ // procedures (SIDs or STARs) that serve these runways, with their segments
+    const out=[];
+    for(const [name,segs] of Object.entries(set)){
+      const rwSegs=segs.filter(s=>s.k==="rw"),hit=rwSegs.filter(s=>rwMatch(s.t,rws));
+      if(rwSegs.length&&!hit.length)continue;
+      out.push({name,segs:[...hit,...segs.filter(s=>s.k!=="rw")]});
+    }
+    return out;
+  }
+  const pretty=n=>n.replace(/(\d)$/," $1");
+  function draw(A,pick){
+    const g=L.layerGroup();
+    const line=(pts,col,dash,w,tip)=>{if(pts.length<2)return;L.polyline(pts,{renderer:rend,color:"#000",weight:w+3,opacity:.45,interactive:false}).addTo(g);
+      L.polyline(pts,{renderer:rend,color:col,weight:w,opacity:.95,dashArray:dash}).bindTooltip(tip,{sticky:true}).addTo(g)};
+    for(const r of routes(A.sid,pick.dep))for(const s of r.segs)line(s.p,COL.sid,s.k==="en"?"6 5":null,s.k==="en"?1.6:2.4,`${A.id.slice(1)} departure ${pretty(r.name)}${s.k==="en"&&s.t?" · "+s.t+" transition":""}`);
+    for(const r of routes(A.star,pick.arr))for(const s of r.segs)line(s.p,COL.star,s.k==="en"?"6 5":null,s.k==="en"?1.6:2.4,`${A.id.slice(1)} arrival ${pretty(r.name)}${s.k==="en"&&s.t?" · "+s.t+" transition":""}`);
+    for(const rw of pick.arr)for(const a of pickApps(A,rw,pick.types&&pick.types[rw]))for(const s of A.app[a.n])
+      line(s.p,COL.app,s.k==="tr"?"6 5":null,s.k==="tr"?1.6:2.6,`${A.id.slice(1)} ${APPNAME[a.t]||a.t}${a.v?" "+a.v:""} RWY ${rw}${s.k==="tr"&&s.t?" · from "+s.t:""}`);
+    return g;
+  }
+  async function update(){
+    $("procOpts").hidden=!on;
+    if(!on){layer.clearLayers();say("");return}
+    const my=++seq;
+    try{
+      const ix=await getIndex();if(my!==seq)return;
+      const b=map.getBounds(),c=map.getCenter();
+      let ids=Object.keys(ix).filter(id=>b.contains(ix[id]));
+      if(state!==AREA&&outline)ids=ids.filter(id=>stateAt(ix[id][0],ix[id][1])===state);
+      ids.sort((a,z)=>map.distance(c,ix[a])-map.distance(c,ix[z]));
+      const more=ids.length>MAXAPT;ids=ids.slice(0,MAXAPT);
+      if(!ids.length){layer.clearLayers();say("No airports with SIDs or STARs in view.");return}
+      const met={};for(const m of stations)met[m.icaoId]=m;
+      const rows=await Promise.all(ids.map(async id=>{
+        const [A,al]=await Promise.all([getApt(id),getAtis(id)]);
+        const at=parseAtis(al,A.rw);
+        if(at){const arr=Object.keys(at.arr),dep=at.dep.length?at.dep:arr;
+          const types={};for(const k of arr)types[k]=[...at.arr[k]].filter(Boolean);
+          return {A,pick:{arr:arr.length?arr:dep,dep,types},src:`ATIS ${at.code||""}`.trim()}}
+        const m=met[id],w=windRwys(A,m);
+        if(w)return {A,pick:{arr:w,dep:w},src:`wind ${String(m.wdir).padStart(3,"0")}° ${m.wspd} kt`};
+        return {A,pick:null,src:m?"calm or variable wind":"no weather report"};
+      }));
+      if(my!==seq)return;
+      layer.clearLayers();
+      const lines=[];
+      for(const r of rows){
+        const name=esc(dispId(r.A.id));
+        if(!r.pick){lines.push(`<b>${name}</b>: nothing shown (${esc(r.src)})`);continue}
+        draw(r.A,r.pick).addTo(layer);
+        const same=r.pick.arr.join()===r.pick.dep.join();
+        lines.push(`<b>${name}</b>: ${same?"runway "+r.pick.arr.join(", "):"landing "+r.pick.arr.join(", ")+" · departing "+r.pick.dep.join(", ")} <span class="ouse">(${esc(r.src)})</span>`);
+      }
+      say(lines.join("<br>")+(more?`<br><span class="ouse">Showing the ${MAXAPT} airports nearest the center.</span>`:""));
+    }catch(e){if(my===seq)say("Procedures couldn't load: "+esc(e.message),true)}
+  }
+  map.on("moveend",()=>{if(on){clearTimeout(mt);mt=setTimeout(update,400)}});
+  $("mProc").checked=on;$("procOpts").hidden=!on;
+  $("mProc").onchange=()=>{on=$("mProc").checked;store.set("procs",on?"1":"0");update()};
+  setInterval(()=>{if(on&&!idle())update()},120000);
+  return {update};
+})();
+window.procsRef=procs;
 
 // ---- Screen schedule: black screen (and optionally monitor sleep on the PC) between two times ----
 const sched=(()=>{

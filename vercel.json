@@ -2,9 +2,20 @@
   "buildCommand": "",
   "outputDirectory": "web",
   "functions": {
-    "api/adsb.js": { "maxDuration": 20 },
-    "api/wx.js": { "maxDuration": 30 },
-    "api/airspace.js": { "maxDuration": 60 },
-    "api/health.js": { "maxDuration": 15 }
+    "api/adsb.js": {
+      "maxDuration": 20
+    },
+    "api/wx.js": {
+      "maxDuration": 30
+    },
+    "api/airspace.js": {
+      "maxDuration": 60
+    },
+    "api/health.js": {
+      "maxDuration": 15
+    },
+    "api/datis.js": {
+      "maxDuration": 15
+    }
   }
 }

@@ -27,10 +27,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      # Procedures (SIDs/STARs/approaches) from the FAA's CIFP: rebuilt only
+      # when a new 28-day cycle comes out, otherwise restored from the cache.
+      - name: Find current CIFP cycle
+        id: cifp
+        run: |
+          today=$(date -u +%y%m%d)
+          url=$(curl -sL -m 60 "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/" \
+            | grep -oE 'https://aeronav\.faa\.gov/[^"]*CIFP_[0-9]{6}\.zip' | sort -u \
+            | awk -v t="$today" '{d=$0; sub(/.*CIFP_/,"",d); sub(/\.zip/,"",d); if (d<=t) print}' | sort | tail -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "key=procs-v1-$(basename "${url:-none}" .zip)" >> "$GITHUB_OUTPUT"
+          echo "CIFP: ${url:-not found}"
+      - uses: actions/cache@v4
+        id: pcache
+        with:
+          path: procs
+          key: ${{ steps.cifp.outputs.key }}
+          restore-keys: procs-v1-
+      - name: Build procedures
+        if: steps.pcache.outputs.cache-hit != 'true' && steps.cifp.outputs.url != ''
+        continue-on-error: true
+        run: |
+          curl -sfL -m 300 -o /tmp/cifp.zip "${{ steps.cifp.outputs.url }}"
+          unzip -o -q /tmp/cifp.zip FAACIFP18 -d /tmp
+          rm -rf procs.new && node scripts/procs.mjs /tmp/FAACIFP18 procs.new && rm -rf procs && mv procs.new procs
       - name: Build site
         run: |
           mkdir -p site
           cp -r web/. site/
+          if [ -d procs ]; then cp -r procs site/procs; fi
           V=$(tr -d ' \r\n' < VERSION)
           # Optional relay for live aircraft (the free feeds block web pages): its URL in relay.txt.
           RELAY=$( [ -f relay.txt ] && tr -d ' \r\n' < relay.txt || true )
