@@ -5,12 +5,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          sleep 5
           V=https://vfr-metar-map.vercel.app
-          curl -s "$V/version.json"; echo; curl -s "$V/config.js"; echo
-          curl -s "$V/" | grep -o 'config.js[^"]*' | head -2
+          curl -s "$V/version.json"; echo; curl -s "$V/config.js"; echo; curl -s "$V/api/webconfig"; echo
           curl -sI "$V/" | grep -i 'cache-control\|^HTTP'
-          curl -s "$V/api/wx?state=VA" | head -c 120; echo
-          curl -s "$V/api/health" | head -c 600; echo
-          echo --- pages; curl -sL "https://isaachelfer.github.io/vfr-metar-map/version.json"; echo; curl -s "https://isaachelfer.github.io/vfr-metar-map/" | head -c 400; echo
-          curl -s "https://isaachelfer.github.io/vfr-metar-map/config.js?v=1.23.4"
+          curl -s "$V/api/health" | grep -o '"version":"[^"]*"\|"summary":{[^}]*}\|"id":"pages_site"[^}]*' | head -4
+          npx -y playwright@1.49.0 install chromium >/dev/null 2>&1
+          cat > t.js <<'JS'
+          const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1024,height:768}});
+          const errs=[];p.on('pageerror',e=>errs.push(e.message));
+          await p.goto('https://isaachelfer.github.io/vfr-metar-map/?state=VA');await p.waitForTimeout(8000);
+          console.log('URL',p.url());console.log('ver',await p.textContent('#appver'),'sub',await p.textContent('#sub'),'st',await p.textContent('#st'),'errs',errs);await b.close()})();
+          JS
+          npm i playwright@1.49.0 >/dev/null 2>&1; node t.js
