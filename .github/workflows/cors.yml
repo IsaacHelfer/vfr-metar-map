@@ -5,16 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          set +e
-          for a in KRIC KATL KJFK; do curl -sL -m 20 -D /tmp/h "https://atis.info/api/$a" | head -c 1500; echo; grep -i 'access-control\|^HTTP' /tmp/h; done
           curl -sL -o c.zip "https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_261126.zip"; unzip -o -q c.zip FAACIFP18
-          F=FAACIFP18
-          grep -E '^SUSAP KRIC' "$F" | cut -c13 | sort | uniq -c
-          for s in A G C D E F; do echo "--- section P$s"; grep -E "^SUSAP KRIC..$s" "$F" | head -40; done
-          echo --- all lines PF count; grep -cE "^SUSAP KRIC..F" "$F"
-          echo --- PF list of procs; grep -E "^SUSAP KRIC..F" "$F" | cut -c14-27 | sort -u
-          echo --- PE procs; grep -E "^SUSAP KRIC..E" "$F" | cut -c14-27 | sort -u
-          echo --- PD procs; grep -E "^SUSAP KRIC..D" "$F" | cut -c14-27 | sort -u
-          echo --- leg types; grep -E "^SUSAP .{6}[DEF]" "$F" | cut -c48-49 | sort | uniq -c
-          echo --- PI; grep -E "^SUSAP KRIC..I" "$F" | head -5
-          echo --- terminal NDB/PN; grep -E "^SUSAPNKRIC" "$F" | head -3
+          grep -E '^SUSAP (KRIC|KJFK|KATL|KDCA|KIAD|KORF|KCHO|KLYH|KJYO|KOKV)|^SUSAEA|^SUSAD|^SUSAPN' FAACIFP18 | gzip -9 | base64 -w 0 > s.b64; wc -c s.b64
+          echo BEGIN; cat s.b64; echo; echo END
+          curl -sI "https://atis.info/api/KJFK" -H "Origin: https://isaachelfer.github.io" | grep -i 'access-control\|^HTTP'
