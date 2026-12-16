@@ -5,18 +5,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -sL "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/" | grep -oiE 'href="[^"]*\.zip"' | head
-          echo ===datis
-          curl -s -m 20 -D - "https://datis.clowd.io/api/KRIC" | head -c 1500; echo
-          curl -s -m 20 "https://datis.clowd.io/api/KATL" | head -c 1500; echo
-          curl -s -m 20 "https://datis.clowd.io/api/all" | head -c 300; echo
-          U=$(curl -sL "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/" | grep -oiE 'https://[^"]*CIFP_[0-9]+\.zip' | head -1); echo URL $U
-          curl -sL -o c.zip "$U"; ls -la c.zip; unzip -o -q c.zip; ls -la
-          F=$(ls | grep -i FAACIFP | head -1); echo F $F; wc -l "$F"
-          grep '^SUSAP KRICK7' "$F" | cut -c1-132 | awk '{print substr($0,13,1)}' | sort | uniq -c
-          for s in D E F G C A; do echo "--- section P$s"; grep "^SUSAP KRICK7$s" "$F" | head -25; done
-          echo --- enroute waypoints / navaids samples
-          grep '^SUSAEAENRT' "$F" | head -3; grep '^SUSAD ' "$F" | head -3; grep '^SUSADB' "$F" | head -2
-          echo --- PI? and airport ref
-          grep '^SUSAP KRICK7A' "$F" | head -2
-          echo count airports with procs; grep -E '^SUSAP [A-Z0-9]{4}..[DEF]' "$F" | cut -c7-10 | sort -u | wc -l
+          set +e
+          for a in KRIC KATL KJFK; do curl -sL -m 20 -D /tmp/h "https://atis.info/api/$a" | head -c 1500; echo; grep -i 'access-control\|^HTTP' /tmp/h; done
+          curl -sL -o c.zip "https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_261126.zip"; unzip -o -q c.zip FAACIFP18
+          F=FAACIFP18
+          grep -E '^SUSAP KRIC' "$F" | cut -c13 | sort | uniq -c
+          for s in A G C D E F; do echo "--- section P$s"; grep -E "^SUSAP KRIC..$s" "$F" | head -40; done
+          echo --- all lines PF count; grep -cE "^SUSAP KRIC..F" "$F"
+          echo --- PF list of procs; grep -E "^SUSAP KRIC..F" "$F" | cut -c14-27 | sort -u
+          echo --- PE procs; grep -E "^SUSAP KRIC..E" "$F" | cut -c14-27 | sort -u
+          echo --- PD procs; grep -E "^SUSAP KRIC..D" "$F" | cut -c14-27 | sort -u
+          echo --- leg types; grep -E "^SUSAP .{6}[DEF]" "$F" | cut -c48-49 | sort | uniq -c
+          echo --- PI; grep -E "^SUSAP KRIC..I" "$F" | head -5
+          echo --- terminal NDB/PN; grep -E "^SUSAPNKRIC" "$F" | head -3
