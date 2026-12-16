@@ -1,5 +1,12 @@
 {
   "buildCommand": "",
   "outputDirectory": "web",
-  "functions": { "api/adsb.js": { "maxDuration": 20 } }
+  "functions": {
+    "api/adsb.js": {
+      "maxDuration": 20
+    },
+    "api/health.js": {
+      "maxDuration": 15
+    }
+  }
 }
