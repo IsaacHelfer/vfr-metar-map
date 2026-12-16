@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          sleep 90
+          sleep 5
           V=https://vfr-metar-map.vercel.app
           curl -s "$V/version.json"; echo; curl -s "$V/config.js"; echo
           curl -s "$V/" | grep -o 'config.js[^"]*' | head -2
