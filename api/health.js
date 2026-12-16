@@ -2,7 +2,7 @@
 // GET https://vfr-metar-map.vercel.app/api/health
 //
 // Checks every outside service the desktop and web apps call, plus the web
-// app's own pieces (GitHub Pages site and data files, the Vercel relays).
+// app's own pieces (the web app site and the Vercel relays).
 // HTTP 200 = ok or degraded (something optional is down), 503 = down (a core
 // piece is broken: METARs, the map tiles, the web app, or its weather relay).
 // Answers come from Vercel's edge cache (refreshed in the background every
@@ -16,7 +16,8 @@
 // (GitHub's 10-minute schedule is unreliable, so their age wanders).
 
 const UA = "vfr-metar-map-health (github.com/IsaacHelfer/vfr-metar-map)";
-const PAGES = "https://isaachelfer.github.io/vfr-metar-map";
+// The web app is served by this same Vercel project (GitHub Pages only redirects here).
+const PAGES = "https://vfr-metar-map.vercel.app";
 const TIMEOUT = 5000;
 const SLOW_MS = 3000;
 
@@ -173,14 +174,8 @@ async function runChecks(req, fresh) {
     ...SERVICES.map((s) => cached(s.id, s.ttl, fresh, () => checkService(s)).then((r) => ({
       id: s.id, name: s.name, group: "external", core: !!s.core, optional: !!s.optional, used_for: s.used, ...r }))),
     cached("pages_site", 60, fresh, checkPagesSite).then((r) => ({
-      id: "pages_site", name: "Web app (GitHub Pages)", group: "self", core: true, optional: false,
+      id: "pages_site", name: "Web app (Vercel)", group: "self", core: true, optional: false,
       used_for: "iPad/iPhone/web app", ...r })),
-    cached("pages_metar_data", 60, fresh, () => checkDataFile("metar.json", 25, 60)).then((r) => ({
-      id: "pages_metar_data", name: "Web app METAR snapshot", group: "self", core: false, optional: true,
-      used_for: "Fallback weather for the web app", ...r })),
-    cached("pages_hazards_data", 60, fresh, () => checkDataFile("hazards.json", 25, 60)).then((r) => ({
-      id: "pages_hazards_data", name: "Web app AIRMET/SIGMET snapshot", group: "self", core: false, optional: true,
-      used_for: "Fallback AIRMET/SIGMET for the web app", ...r })),
     cached("vercel_wx_relay", 60, fresh, () => checkRelay(req, "/api/wx?state=DC")).then((r) => ({
       id: "vercel_wx_relay", name: "Weather relay (Vercel /api/wx)", group: "self", core: true, optional: false,
       used_for: "Live METARs + AIRMET/SIGMET in the web app", ...r })),

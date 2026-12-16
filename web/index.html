@@ -1342,7 +1342,7 @@ if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
   // browser handles those. Map settings still apply.
   for(const el of document.querySelectorAll('[data-t="display"],#deskUpd,#offSec,#bQuit'))el.style.display="none";
   // Home-screen web apps hold on to old copies, so check for a new version on
-  // load, when the app comes back to the front, and every minute, and
+  // load, when the app comes back to the front, and every 5 minutes, and
   // reload onto it (a new ?v= address skips any cached page). Settings > About
   // also has a "Check for updates" button.
   const webVerCheck=(manual)=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
@@ -1356,7 +1356,7 @@ if(WEB){$("appver").textContent="v"+(window.VFR_WEB.version||"")+" web";
   $("webUpd").hidden=false;$("webVer").textContent=window.VFR_WEB.version||"";
   $("webChk").onclick=()=>{$("webUpdMsg").textContent="Checking…";webVerCheck(true)};
   window.webVerCheckRef=webVerCheck;
-  webVerCheck();setInterval(()=>{if(!idle())webVerCheck()},60000);
+  webVerCheck();setInterval(()=>{if(!idle())webVerCheck()},300000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!asleep)webVerCheck()});
 }else{
 fetch("/api/version").then(r=>r.text()).then(v=>{$("uVer").textContent=v;$("appver").textContent="v"+v}).catch(()=>{});

@@ -1,13 +1,12 @@
-name: Web app
-# Publishes the web (iPad) version to GitHub Pages with fresh weather.
-# Runs about every 10 minutes (GitHub may delay scheduled runs), and on any
-# change to the web files. One-time setup: Settings > Pages > Source: GitHub Actions.
+name: Web app redirect
+# The web (iPad/iPhone) version now lives on Vercel: https://vfr-metar-map.vercel.app
+# (built by scripts/vercel-build.mjs on every push). GitHub Pages only serves a
+# redirect there, so old links and home-screen icons keep working. Open copies
+# of the old page check version.json, see "moved" and reload onto the redirect.
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   push:
     branches: [main]
-    paths: ["web/**", "scripts/**", ".github/workflows/pages.yml", "VERSION", "relay.txt"]
+    paths: ["redirect/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,45 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy1.outputs.page_url || steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Build site
+      - name: Build redirect site
         run: |
           mkdir -p site
-          cp -r web/. site/
-          V=$(tr -d ' \r\n' < VERSION)
-          # Optional relay for live aircraft (the free feeds block web pages): its URL in relay.txt.
-          RELAY=$( [ -f relay.txt ] && tr -d ' \r\n' < relay.txt || true )
-          echo "window.VFR_WEB={version:\"$V\",adsbRelay:\"$RELAY\"};" > site/config.js
-          # The page checks version.json to reload itself after an update, and
-          # loads config.js by version so a cached copy is never reused.
-          echo "{\"version\":\"$V\"}" > site/version.json
-          sed -i "s|src=\"config.js\"|src=\"config.js?v=$V\"|" site/index.html
-          # A code push only needs the new page, so reuse the weather that's
-          # already live when it's under 12 minutes old (saves ~2 minutes).
-          # Scheduled runs always fetch fresh weather.
-          if [ "${{ github.event_name }}" = "push" ] && mkdir -p site/data \
-             && curl -sf -m 20 "https://isaachelfer.github.io/vfr-metar-map/data/metar.json?t=$(date +%s)" -o site/data/metar.json \
-             && curl -sf -m 20 "https://isaachelfer.github.io/vfr-metar-map/data/hazards.json?t=$(date +%s)" -o site/data/hazards.json \
-             && node -e 'const t=Date.parse(require("./site/data/metar.json").t);process.exit(Date.now()-t<12*60e3?0:1)'; then
-            echo "Reusing live weather data"
-          else
-            node scripts/web-data.mjs site/data/metar.json
-          fi
+          cp redirect/index.html site/index.html
+          cp site/index.html site/404.html
+          echo '{"version":"moved"}' > site/version.json
+          echo 'location.replace("https://vfr-metar-map.vercel.app/");' > site/config.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      # GitHub's artifact lookup sometimes fails right after upload (seen when
-      # the Release workflow runs at the same moment), so try once more.
-      - id: deploy1
-        continue-on-error: true
-        uses: actions/deploy-pages@v4
-      - if: steps.deploy1.outcome == 'failure'
-        run: sleep 45
       - id: deploy
-        if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4

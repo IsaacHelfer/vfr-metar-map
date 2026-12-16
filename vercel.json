@@ -1,10 +1,29 @@
 {
-  "buildCommand": "",
+  "buildCommand": "node scripts/vercel-build.mjs",
   "outputDirectory": "web",
   "functions": {
-    "api/adsb.js": { "maxDuration": 20 },
-    "api/wx.js": { "maxDuration": 30 },
-    "api/airspace.js": { "maxDuration": 60 },
-    "api/health.js": { "maxDuration": 15 }
-  }
+    "api/adsb.js": {
+      "maxDuration": 20
+    },
+    "api/wx.js": {
+      "maxDuration": 30
+    },
+    "api/airspace.js": {
+      "maxDuration": 60
+    },
+    "api/health.js": {
+      "maxDuration": 15
+    }
+  },
+  "headers": [
+    {
+      "source": "/(index.html|version.json|config.js|)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ]
 }

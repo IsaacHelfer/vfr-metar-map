@@ -3,7 +3,8 @@
 // turn away Cloudflare's shared addresses, so this runs on Vercel instead.
 // Use: GET https://<project>.vercel.app/api/adsb?lat=39.2&lon=-76.7&dist=60
 
-const ALLOWED_ORIGIN = "https://isaachelfer.github.io";
+// The web app is served from this same Vercel site now; GitHub Pages only redirects here.
+const ALLOWED_ORIGIN = "https://vfr-metar-map.vercel.app";
 const memo = new Map(); // last good answer per area, kept while this instance is warm
 
 export default async function handler(req, res) {

@@ -8,6 +8,10 @@ A Windows app for a wall or desk monitor. Pick a US state and every airport ther
 
 `VFR-METAR-Map.exe` is a small Go program. It serves the map page (`web/`, embedded in the exe) on `127.0.0.1:8765`, fetches METARs from aviationweather.gov for the page (their API doesn't allow browser cross-origin requests), and shows it in its own window using WebView2 (the Edge engine built into Windows), falling back to an Edge app window if WebView2 is missing. Sectional tiles come from the FAA's ArcGIS tile service; state outlines are from `us-atlas`.
 
+## Web version (iPad, iPhone, any browser)
+
+Live at **https://vfr-metar-map.vercel.app**. Vercel builds it from `web/` on every push to `main` (`scripts/vercel-build.mjs` writes the web-only `config.js` and `version.json`), and the same project serves the small relays in `api/`: weather (`/api/wx`), aircraft (`/api/adsb`), airspace (`/api/airspace`) and the health check (`/api/health`). The old GitHub Pages address, isaachelfer.github.io/vfr-metar-map, only redirects there.
+
 ## Build (Linux)
 
 Needs Go 1.22+, `nsis` and `zip`.
