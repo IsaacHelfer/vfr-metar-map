@@ -832,14 +832,28 @@ const airsp=(()=>{
     try{
       // PC: the app keeps its own copy on disk (and in offline downloads).
       const cyc=Math.floor((Date.now()-Date.UTC(2026,0,22))/(28*864e5)); // AIRAC cycle: new airspace every 28 days
-      try{const r=await fetch(WEB?`${API}/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}&c=${cyc}`:`/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}`);
-        if(r.ok){const j=await r.json();if(Array.isArray(j.features))return j.features}}catch(e){}
+      // Web: saved on this device too (browser storage), one copy per cycle.
+      const url=WEB?`${API}/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}&c=${cyc}`:`/api/airspace?svc=${sua?"sua":"cls"}&x=${x}&y=${y}`;
+      let box=null;
+      if(WEB&&window.caches){try{box=await caches.open("airspace-"+cyc);const hit=await box.match(url);
+        if(hit){const j=await hit.json();if(Array.isArray(j.features))return j.features}}catch(e){box=null}}
+      try{const r=await fetch(url);
+        if(r.ok){const t=await r.text();const j=JSON.parse(t);if(Array.isArray(j.features)){
+          if(box)box.put(url,new Response(t,{headers:{"Content-Type":"application/json"}})).catch(()=>{});
+          return j.features}}}catch(e){}
+      if(WEB&&window.caches){ // offline and nothing for this cycle yet: use an older saved copy
+        try{for(const k of await caches.keys())if(k.startsWith("airspace-")&&k!=="airspace-"+cyc){
+          const old=await (await caches.open(k)).match(url.replace(/&c=\d+$/,"&c="+k.slice(9)));
+          if(old){const j=await old.json();if(Array.isArray(j.features))return j.features}}}catch(e){}
+      }
       for(let i=0;;i++){
         try{return await query(svc,{S:y*T,W:x*T,N:y*T+T,E:x*T+T},fields)}
         catch(e){if(i>=2||!/too many|429/i.test(e.message))throw e;await new Promise(z=>setTimeout(z,2000*(i+1)))}
       }
     }finally{free()}
   }
+  if(WEB&&window.caches){const cyc=Math.floor((Date.now()-Date.UTC(2026,0,22))/(28*864e5));
+    caches.keys().then(ks=>{for(const k of ks)if(/^airspace-\d+$/.test(k)&&+k.slice(9)<cyc-1)caches.delete(k)}).catch(()=>{})}
   function tile(svc,fields,sua,x,y){
     const key=svc+":"+x+":"+y;
     if(!tiles.has(key)){
