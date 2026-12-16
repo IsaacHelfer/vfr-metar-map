@@ -603,8 +603,9 @@ async function load(fit){
         if(!r.ok)throw new Error("HTTP "+r.status);data=await r.json();if(!Array.isArray(data))throw new Error("bad data")}
       catch(e){data=null}
     }
+    let snap=false;
     if(WEB&&!data){
-      const w=await webData();
+      const w=await webData();snap=true;
       data=box?Object.values(w.s).flat().filter(m=>m.lat>=box[0]&&m.lat<=box[2]&&m.lon>=box[1]&&m.lon<=box[3]):(w.s[state]||[]);
     }else if(!WEB){
       const r=await fetch(`/api/metar?${q}`);
@@ -620,7 +621,7 @@ async function load(fit){
       if(!p||(m.obsTime||0)>(p.obsTime||0))latest[m.icaoId]=m;
     }
     stations=Object.values(latest);
-    lastOk=WEB&&webCache?new Date(webCache.t):new Date();
+    lastOk=snap&&webCache?new Date(webCache.t):new Date();
     $("status").classList.remove("err");
     render();
     if(fit&&state!==AREA&&!(geo&&outline)&&stations.length)fitTo(L.latLngBounds(stations.map(s=>[s.lat,s.lon])).pad(0.1));
