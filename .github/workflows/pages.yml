@@ -1,6 +1,6 @@
 name: Web app redirect
 # The web (iPad/iPhone) version now lives on Vercel: https://vfr-metar-map.vercel.app
-# (built by scripts/vercel-build.mjs on every push). GitHub Pages only serves a
+# (deployed by Vercel on every push). GitHub Pages only serves a
 # redirect there, so old links and home-screen icons keep working. Open copies
 # of the old page check version.json, see "moved" and reload onto the redirect.
 on:

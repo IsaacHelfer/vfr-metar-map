@@ -1,5 +1,4 @@
 {
-  "buildCommand": "",
   "outputDirectory": "web",
   "functions": {
     "api/adsb.js": {
@@ -13,6 +12,9 @@
     },
     "api/health.js": {
       "maxDuration": 15
+    },
+    "api/webconfig.js": {
+      "includeFiles": "VERSION"
     }
   },
   "headers": [
@@ -35,15 +37,6 @@
       ]
     },
     {
-      "source": "/version.json",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache"
-        }
-      ]
-    },
-    {
       "source": "/config.js",
       "headers": [
         {
@@ -51,6 +44,13 @@
           "value": "no-cache"
         }
       ]
+    }
+  ],
+  "buildCommand": "",
+  "rewrites": [
+    {
+      "source": "/version.json",
+      "destination": "/api/webconfig?json=1"
     }
   ]
 }

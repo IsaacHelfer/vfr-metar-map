@@ -10,7 +10,7 @@ A Windows app for a wall or desk monitor. Pick a US state and every airport ther
 
 ## Web version (iPad, iPhone, any browser)
 
-Live at **https://vfr-metar-map.vercel.app**. Vercel builds it from `web/` on every push to `main` (`scripts/vercel-build.mjs` writes the web-only `config.js` and `version.json`), and the same project serves the small relays in `api/`: weather (`/api/wx`), aircraft (`/api/adsb`), airspace (`/api/airspace`) and the health check (`/api/health`). The old GitHub Pages address, isaachelfer.github.io/vfr-metar-map, only redirects there.
+Live at **https://vfr-metar-map.vercel.app**. Vercel deploys `web/` on every push to `main`; on the web, `config.js` loads its settings and version from `/api/webconfig` (the desktop app skips that), and the same project serves the small relays in `api/`: weather (`/api/wx`), aircraft (`/api/adsb`), airspace (`/api/airspace`) and the health check (`/api/health`). The old GitHub Pages address, isaachelfer.github.io/vfr-metar-map, only redirects there.
 
 ## Build (Linux)
 
