@@ -8,6 +8,11 @@
 // Results are cached ~60 s (and the slow-to-change or rate-limited services
 // longer) so frequent polling doesn't load the free feeds. ?fresh=1 skips the
 // cache for services that allow it.
+//
+// "optional" entries are listed with their own status but never change the
+// overall status: feeds that refuse server checks, and the GitHub Pages weather
+// snapshots, which are only a fallback since the web app reads /api/wx live
+// (GitHub's 10-minute schedule is unreliable, so their age wanders).
 
 const UA = "vfr-metar-map-health (github.com/IsaacHelfer/vfr-metar-map)";
 const PAGES = "https://isaachelfer.github.io/vfr-metar-map";
@@ -116,7 +121,7 @@ async function checkDataFile(name, okMin, downMin) {
     const age = Math.round((Date.now() - t) / 60000);
     const status = age <= okMin ? "ok" : age <= downMin ? "degraded" : "down";
     return { status, latency_ms: ms, http: r.status, updated: new Date(t).toISOString(), age_min: age,
-      ...(status !== "ok" && { detail: `data is ${age} min old (rebuilt every ~10 min)` }) };
+      ...(status !== "ok" && { detail: `snapshot is ${age} min old; only a fallback, the web app gets live data from /api/wx` }) };
   } catch (e) {
     return { status: "down", latency_ms: null, http: null, detail: e.message };
   }
@@ -168,11 +173,11 @@ async function runChecks(req, fresh) {
       id: "pages_site", name: "Web app (GitHub Pages)", group: "self", core: true, optional: false,
       used_for: "iPad/iPhone/web app", ...r })),
     cached("pages_metar_data", 60, fresh, () => checkDataFile("metar.json", 25, 60)).then((r) => ({
-      id: "pages_metar_data", name: "Web app METAR snapshot", group: "self", core: false, optional: false,
+      id: "pages_metar_data", name: "Web app METAR snapshot", group: "self", core: false, optional: true,
       used_for: "Fallback weather for the web app", ...r })),
     cached("pages_hazards_data", 60, fresh, () => checkDataFile("hazards.json", 25, 60)).then((r) => ({
-      id: "pages_hazards_data", name: "Web app AIRMET/SIGMET data", group: "self", core: false, optional: false,
-      used_for: "AIRMET/SIGMET overlay in the web app", ...r })),
+      id: "pages_hazards_data", name: "Web app AIRMET/SIGMET snapshot", group: "self", core: false, optional: true,
+      used_for: "Fallback AIRMET/SIGMET for the web app", ...r })),
     cached("vercel_wx_relay", 60, fresh, () => checkRelay(req, "/api/wx?state=DC")).then((r) => ({
       id: "vercel_wx_relay", name: "Weather relay (Vercel /api/wx)", group: "self", core: true, optional: false,
       used_for: "Live METARs + AIRMET/SIGMET in the web app", ...r })),
