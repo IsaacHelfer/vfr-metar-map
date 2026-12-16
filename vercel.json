@@ -1,5 +1,5 @@
 {
-  "buildCommand": "node scripts/vercel-build.mjs",
+  "buildCommand": "",
   "outputDirectory": "web",
   "functions": {
     "api/adsb.js": {
