@@ -1,5 +1,9 @@
 {
   "buildCommand": "",
   "outputDirectory": "web",
-  "functions": { "api/adsb.js": { "maxDuration": 20 } }
+  "functions": {
+    "api/adsb.js": { "maxDuration": 20 },
+    "api/wx.js": { "maxDuration": 30 },
+    "api/airspace.js": { "maxDuration": 60 }
+  }
 }
