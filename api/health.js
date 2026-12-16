@@ -5,7 +5,8 @@
 // app's own pieces (GitHub Pages site and data files, the Vercel relays).
 // HTTP 200 = ok or degraded (something optional is down), 503 = down (a core
 // piece is broken: METARs, the map tiles, the web app, or its weather relay).
-// Results are cached ~60 s (and the slow-to-change or rate-limited services
+// Answers come from Vercel's edge cache (refreshed in the background every
+// ~30 s), so a poll returns in milliseconds. Per-service results are cached ~60 s (and the slow-to-change or rate-limited services
 // longer) so frequent polling doesn't load the free feeds. ?fresh=1 skips the
 // cache for services that allow it.
 //
@@ -210,8 +211,11 @@ async function runChecks(req, fresh) {
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=30");
   const fresh = req.query.fresh === "1";
+  // Vercel's edge serves the last result instantly and re-runs the checks in
+  // the background once it's over 30 s old, so pollers never wait on the
+  // outside services (checked_at says how old the answer is).
+  res.setHeader("Cache-Control", fresh ? "no-store" : "public, max-age=0, s-maxage=30, stale-while-revalidate=600");
   let body;
   if (!fresh && lastFull && Date.now() - lastFull.at < 30000) body = lastFull.body;
   else {
