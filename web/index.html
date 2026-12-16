@@ -763,7 +763,11 @@ const hz=(()=>{
     const hit=areas.filter(a=>inRings([a.ll],lat,lng)).sort((a,b)=>b.sig-a.sig);
     if(!hit.length)return;
     const body=(hit.length>1?`<div class="hzcount">${hit.length} areas here</div>`:"")+hit.map(a=>`<div class="hzitem" style="--c:${a.c}">${a.html}</div>`).join("");
-    L.popup({className:"hzpop",maxWidth:340,maxHeight:Math.max(200,innerHeight-220),autoPanPadding:[20,90]}).setLatLng(e.latlng).setContent(body).openOn(map);
+    // A tall list pans the map to fit; when it's closed, go back to the view from before.
+    const was=map.getCenter(),wz=map.getZoom();
+    const top=Math.round(Math.max(0,...[...document.querySelectorAll(".bar>.card")].map(e=>e.getBoundingClientRect().bottom)))+12; // keep it below the top bar
+    const pop=L.popup({className:"hzpop",maxWidth:340,maxHeight:Math.max(200,innerHeight-top-110),autoPanPaddingTopLeft:[16,top],autoPanPaddingBottomRight:[16,60]}).setLatLng(e.latlng).setContent(body).openOn(map);
+    pop.on("remove",()=>{if(map.getZoom()===wz&&!map.getCenter().equals(was,1e-6))map.panTo(was,{animate:true,duration:.35})});
   });
   async function refresh(){
     clearTimeout(timer);
