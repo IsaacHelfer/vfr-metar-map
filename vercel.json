@@ -1,5 +1,5 @@
 {
-  "outputDirectory": "web",
+  "outputDirectory": "offline",
   "functions": {
     "api/adsb.js": {
       "maxDuration": 20
