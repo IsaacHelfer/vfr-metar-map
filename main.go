@@ -218,6 +218,9 @@ func main() {
 		url += "?" + q
 	}
 	lastPing.Store(time.Now().Unix())
+	if shutOff {
+		mux = shutOffMux() // offline screen only; no internet requests
+	}
 	go http.Serve(ln, mux)
 
 	if *noOpen {
@@ -248,3 +251,5 @@ func main() {
 		}
 	}
 }
+
+func nowUnix() int64 { return time.Now().Unix() }
