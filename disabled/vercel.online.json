@@ -1,0 +1,56 @@
+{
+  "outputDirectory": "offline",
+  "functions": {
+    "api/adsb.js": {
+      "maxDuration": 20
+    },
+    "api/wx.js": {
+      "maxDuration": 30
+    },
+    "api/airspace.js": {
+      "maxDuration": 60
+    },
+    "api/health.js": {
+      "maxDuration": 15
+    },
+    "api/webconfig.js": {
+      "includeFiles": "VERSION"
+    }
+  },
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/config.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "buildCommand": "",
+  "rewrites": [
+    {
+      "source": "/version.json",
+      "destination": "/api/webconfig?json=1"
+    }
+  ]
+}
